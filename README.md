@@ -1,5 +1,9 @@
 # Vuython
 
+<div align="center">
+    <img src="img/vuython-512.png" alt="Vuython" width="178"/>
+</div>
+
 **Vue components in Python.**
 
 A demo of integrating Bryntime and Brycomp into Vue, independent of Svelthon.
