@@ -13,6 +13,8 @@ import Forms from './fixtures/Forms.vue';
 import FormsJs from './fixtures/FormsJs.vue';
 import Picker from './fixtures/Picker.vue';
 import PickerJs from './fixtures/PickerJs.vue';
+import Slots from './fixtures/Slots.vue';
+import SlotsJs from './fixtures/SlotsJs.vue';
 import Todos from './fixtures/Todos.vue';
 import TodosJs from './fixtures/TodosJs.vue';
 import Tree from './fixtures/Tree.vue';
@@ -40,7 +42,7 @@ async function pages(component) {
         one.dispatchEvent(new Event('change'));
     };
     const gestures = [
-        ...[...root.querySelectorAll('button, .name')].map((one) => () => one.click()),
+        ...[...root.querySelectorAll('button, .name, li')].map((one) => () => one.click()),
         ...[...root.querySelectorAll('input:not([type]), input[type=number]')].map((one) => typed(one, one.type === 'number' ? '21' : 'an')),
         ...[...root.querySelectorAll('input[type=checkbox], input[type=radio]')].map((one) => () => one.click()),
         ...[...root.querySelectorAll('select')].map((one) => () => {
@@ -67,6 +69,7 @@ describe('a component in Python', () => {
         ['forms: v-model of text, a box, boxes of a list, radios, a multiple select, a number, an item of a reactive dict', Forms, FormsJs],
         ['a tree: a component imported, itself again, props in snake_case followed in the child, emits passed up, a template ref, global', Tree, TreeJs],
         ['effects: watch, an async watch_effect, a lambda handler, __js__, v-else-if, a style of a dict', Effects, EffectsJs],
+        ['slots: scoped ones, their props destructured or whole, their fallback, the parent\'s own names in them', Slots, SlotsJs],
         ['computed: the list or the dict it hands back changed in place, by a v-model or a handler', Todos, TodosJs],
         ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs]
     ])('renders as its JavaScript twin: %s', async (_, python, javascript) => {

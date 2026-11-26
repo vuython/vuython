@@ -40,6 +40,7 @@ const INTERPOLATION = 5;
 const ATTRIBUTE = 6;
 const DIRECTIVE = 7;
 const COMPONENT = 1;
+const SLOT = 2;
 
 const $B = () => globalThis.__BRYTHON__;
 const is = (node, ...names) => names.some((one) => node instanceof $B().ast[one]);
@@ -277,17 +278,23 @@ function templateFunctions(template, script, source) {
         }
         if (node.type !== ELEMENT) return;
 
-        const component = node.tagType === COMPONENT;
+        // A component's props and a slot's are Python's, as Python holds them.
+        const component = node.tagType === COMPONENT || node.tagType === SLOT;
         let inner = scope;
         const loop = node.props.find((one) => one.type === DIRECTIVE && one.name === 'for');
+        // `#item="{ item, index }"`, `v-slot="props"`: the parameters of the
+        // slot's content, left to Vue, its names the content's.
+        const slot = node.props.find((one) => one.type === DIRECTIVE && one.name === 'slot' && one.exp);
+        const slotNames = slot ? patternNames(slot.exp.content) : [];
 
-        // The loop's names, the item's and its index's, its element's own.
+        // The loop's names, the item's and its index's, its element's own:
+        // `[kind, label] in TABS`, the item's pair unpacked by Vue.
         if (loop) {
             const { source: from, value, key, index } = loop.forParseResult;
             const call = make({ kind: 'value', code: from.content, scope, wrap: '_vy_each' });
 
             edits.push({ from: from.loc.start.offset - start, to: from.loc.end.offset - start, text: call });
-            inner = [...new Set([...scope, ...[value, key, index].filter(Boolean).map((one) => one.content)])];
+            inner = [...new Set([...scope, ...[value, key, index].filter(Boolean).flatMap((one) => patternNames(one.content))])];
         }
 
         for (const prop of node.props) {
@@ -298,7 +305,7 @@ function templateFunctions(template, script, source) {
                 edits.push({ from: prop.loc.start.offset - start, to: prop.loc.end.offset - start, text: `:ref="(el) => (vuython.${prop.value.content}.value = el)"` });
                 continue;
             }
-            if (prop.type !== DIRECTIVE || !prop.exp || prop.name === 'for') continue;
+            if (prop.type !== DIRECTIVE || !prop.exp || prop.name === 'for' || prop.name === 'slot') continue;
 
             const at = { from: prop.exp.loc.start.offset - start, to: prop.exp.loc.end.offset - start };
             const code = prop.exp.content;
@@ -322,12 +329,25 @@ function templateFunctions(template, script, source) {
                 throw new Error(`vuython — v-${prop.name} is not written in Python yet (${source})`);
             }
         }
-        for (const child of node.children) visit(child, inner);
+        // A name bound again, an inner loop's or a slot's, is one parameter:
+        // Vue hands the innermost.
+        for (const child of node.children) visit(child, [...new Set([...inner, ...slotNames])]);
     };
 
     for (const child of template.ast.children) visit(child, []);
     return { text: edited(template.content, edits), functions, used };
 }
+
+// The names a slot's parameters or a loop's item bind: `props`, those of `{
+// item, index: at, size = 1 }`, or of `[kind, label]`.
+const patternNames = (text) =>
+    /^\s*[{[]/.test(text)
+        ? text
+              .replace(/^\s*[{[]|[}\]]\s*$/g, '')
+              .split(',')
+              .map((one) => one.split('=')[0].split(':').pop().trim())
+              .filter(Boolean)
+        : [text.trim()];
 
 const indent = (text, by = '    ') => text.split('\n').map((line) => (line ? by + line : line)).join('\n');
 
