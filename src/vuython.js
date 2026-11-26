@@ -4,11 +4,15 @@
 // Nothing is translated while the page loads.
 import { resolve, dirname } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { vueOf, pythonModule } from './compile.js';
 
+// `import vue` is the package's own module, wherever the component stands.
+const OWN = { vue: fileURLToPath(new URL('./vue.py', import.meta.url)) };
+
 // The bridge's own modules, which no file holds.
-const BRIDGED = new Set(['vue', '_vuython']);
+const BRIDGED = new Set(['_vue', '_vuython']);
 // A component's setup, a module of its own, named so that no `.vue` plugin
 // takes it for a component: Vite's virtual module, `\0` once resolved.
 const SETUP = 'virtual:vuython-setup:';
@@ -22,7 +26,8 @@ export function vuython(options = {}) {
         names.flatMap((one) =>
             BRIDGED.has(one)
                 ? []
-                : [fromDirectory, ...searchPath].map((directory) => resolve(directory, `${one.replace(/\./g, '/')}.py`)).find((candidate) => existsSync(candidate)) || []
+                : (OWN[one] ??
+                  ([fromDirectory, ...searchPath].map((directory) => resolve(directory, `${one.replace(/\./g, '/')}.py`)).find((candidate) => existsSync(candidate)) || []))
         );
     const resolves = (from) => (module) => (BRIDGED.has(module) || pythonFiles([module], from).length > 0 ? 'file' : undefined);
     const importLines = (paths) => paths.map((path) => `import ${JSON.stringify(path)};`).join('\n');
@@ -37,10 +42,12 @@ export function vuython(options = {}) {
         },
 
         load(id) {
-            if (!id.startsWith(`\0${SETUP}`)) return;
+            const setup = id.startsWith(`\0${SETUP}`);
 
-            const file = id.slice(SETUP.length + 1);
-            const { code, map, imports } = pythonModule(setupOf(file), file, { resolves: resolves(dirname(file)) });
+            if (!setup && !id.endsWith('.py')) return;
+
+            const file = setup ? id.slice(SETUP.length + 1) : id;
+            const { code, map, imports } = pythonModule(setup ? setupOf(file) : readFileSync(file, 'utf8'), file, { resolves: resolves(dirname(file)) });
             const prelude = importLines(pythonFiles(imports, dirname(file)));
 
             this.addWatchFile(file);

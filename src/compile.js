@@ -3,6 +3,8 @@
 // it compiles any. The script runs as one Python function per instance,
 // `__setup__`, as Vue runs a `<script setup>`; each expression of the template
 // is a function of it, which the template calls; Brycomp compiles the module.
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { parse as parseSfc } from 'vue/compiler-sfc';
 import { compile as compileCommon, jsImportLine } from 'brycomp';
 
@@ -28,7 +30,9 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 const MACROS = { define_props: '_vy_props', define_emits: '_vy_emit' };
 
 // The helpers the template's functions call, imported once.
-const HELPERS = 'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle';
+const HELPERS = [
+    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens'
+].join('\n');
 
 // Vue's template nodes and props, by number.
 const ELEMENT = 1;
@@ -121,13 +125,34 @@ function scriptParts(python, source, line) {
     const tree = pythonTree(python, source, line);
     const { begin, end } = places(python);
     const imports = [];
+    const components = [];
     const bindings = new Set();
     const refs = new Set();
     const macros = {};
     const edits = [];
 
+    // A component the script imports, as Python imports a module: `import
+    // TodoItem` of TodoItem.vue beside it, `from parts import Card` of
+    // parts/Card.vue. JavaScript's to import, for the template to find.
+    const component = (dotted, local) => {
+        const file = `${dotted.replace(/\./g, '/')}.vue`;
+
+        if (!existsSync(resolve(dirname(source), file))) return false;
+        components.push({ local, from: `./${file}` });
+        return true;
+    };
+
     for (const node of tree.body) {
         if (is(node, 'Import', 'ImportFrom')) {
+            const dotted = (one) => (is(node, 'Import') ? one.name : node.level ? null : `${node.module}.${one.name}`);
+            const names = node.names.filter((one) => !(dotted(one) && component(dotted(one), one.asname ?? one.name.split('.').pop())));
+
+            if (names.length) imports.push(names.length === node.names.length ? python.slice(begin(node), end(node)) : `${is(node, 'Import') ? 'import' : `from ${node.module} import`} ${names.map((one) => (one.asname ? `${one.name} as ${one.asname}` : one.name)).join(', ')}`);
+            edits.push({ from: begin(node), to: end(node), text: 'pass' });
+            continue;
+        }
+        // `__js__`, the script's imports of JavaScript, the module's too.
+        if (is(node, 'Assign') && node.targets.length === 1 && is(node.targets[0], 'Name') && node.targets[0].id === '__js__') {
             imports.push(python.slice(begin(node), end(node)));
             edits.push({ from: begin(node), to: end(node), text: 'pass' });
             continue;
@@ -135,6 +160,14 @@ function scriptParts(python, source, line) {
         boundNames(node, bindings);
 
         const targets = is(node, 'Assign') ? node.targets : is(node, 'AugAssign', 'AnnAssign') ? [node.target] : [];
+
+        // `global last_time` in a function of the script: the script is one
+        // instance's setup, so its names are the setup's, `nonlocal`.
+        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) {
+            walk(node.body, (one) => {
+                if (is(one, 'Global')) edits.push({ from: begin(one), to: begin(one) + 'global'.length, text: 'nonlocal' });
+            });
+        }
 
         const value = is(node, 'Assign', 'AnnAssign') ? node.value : is(node, 'Expr') ? node.value : null;
 
@@ -147,7 +180,7 @@ function scriptParts(python, source, line) {
         }
     }
 
-    return { imports, body: edited(python, edits), bindings, refs, macros };
+    return { imports, components, body: edited(python, edits), bindings, refs, macros };
 }
 
 // A macro's argument, the names of the props or events: a list of strings, or
@@ -173,23 +206,32 @@ function templateFunctions(template, script, source) {
 
     // A function of the expression, with the names the template's own loops
     // and slots give it as parameters, and the text the template calls it by.
+    // A `v-model`'s hands back what reads and writes its target, whose
+    // `.value` Vue assigns.
     const make = ({ kind, code, scope, wrap = '' }) => {
-        const name = `_vy_${kind === 'handler' ? 'h' : 'v'}${count++}`;
+        const name = `_vy_${kind === 'handler' ? 'h' : kind === 'model' ? 'm' : 'v'}${count++}`;
         const params = kind === 'handler' ? ['event', ...scope] : scope;
-        const body = kind === 'handler' ? handlerBody(code) : `return ${wrap}(\n${code}\n)`;
+        const body =
+            kind === 'handler'
+                ? handlerBody(code)
+                : kind === 'model'
+                  ? `def _vy_get():\n    return (\n${code}\n    )\ndef _vy_put(_vy_value):\n    ${code.trim()} = _vy_value\nreturn _vy_lens(_vy_get, _vy_put)`
+                  : `return ${wrap}(\n${code}\n)`;
         const def = `def ${name}(${params.join(', ')}):\n${indent(body)}`;
 
-        functions.push(rewritten(def, params));
+        functions.push(rewritten(def, [...params, '_vy_value']));
+        if (kind === 'model') return `vuython.${name}(${scope.join(', ')}).value`;
         return kind === 'handler' && scope.length ? `($event) => vuython.${name}($event, ${scope.join(', ')})` : kind === 'handler' ? `vuython.${name}` : `vuython.${name}(${scope.join(', ')})`;
     };
 
-    // A handler of a method's name is the method called with the event, if it
-    // takes one; of statements, they run.
+    // A handler of a function, a method's name or a lambda, is the function
+    // called with the event, if it takes one; of statements, they run. Vue's
+    // `$event` and `$emit` are the handler's event and the component's emit.
     const handlerBody = (code) => {
-        const text = code.replace(/\$event\b/g, 'event');
+        const text = code.replace(/\$event\b/g, 'event').replace(/\$emit\b/g, '_vy_emit');
         const tree = pythonTree(text, source).body;
 
-        return tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute') ? `return _vy_handle(${text.trim()}, event)` : text.trim();
+        return tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute', 'Lambda') ? `return _vy_handle(${text.trim()}, event)` : text.trim();
     };
 
     // The names of the expression rewritten, and the writes of the script's
@@ -256,10 +298,11 @@ function templateFunctions(template, script, source) {
             if (prop.name === 'on') {
                 edits.push({ ...at, text: make({ kind: 'handler', code, scope: inner }) });
             } else if (prop.name === 'model') {
-                if (!script.refs.has(code.trim())) throw new Error(`vuython — v-model binds a ref of the script, not ${code} (${source})`);
-                used.add(code.trim());
-                edits.push({ ...at, text: `vuython.${code.trim()}.value` });
+                edits.push({ ...at, text: make({ kind: 'model', code, scope: inner }) });
             } else if (prop.name === 'bind') {
+                // An element's attribute as the page takes it; a component's
+                // prop as Python holds it, the same object, which the child
+                // follows.
                 const plain = !component || ['class', 'style'].includes(prop.arg?.content);
 
                 edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : '' }) });
@@ -283,7 +326,8 @@ const indent = (text, by = '    ') => text.split('\n').map((line) => (line ? by 
 // The SFC of JavaScript a Python one becomes, and the Python module of its
 // setup; null for a component whose script is not Python.
 export function vueOf(text, source) {
-    const { descriptor, errors } = parseSfc(text, { filename: source });
+    // Its expressions are Python's, which Vue's parser would read as JavaScript.
+    const { descriptor, errors } = parseSfc(text, { filename: source, templateParseOptions: { prefixIdentifiers: false } });
 
     if (errors.length) throw errors[0];
 
@@ -311,9 +355,14 @@ export function vueOf(text, source) {
     // the template.
     const js = [
         `import { setupOf as vuythonSetupOf } from 'vuython/bridge';`,
+        `import { getCurrentInstance } from 'vue';`,
         `import * as vuythonModule from ${JSON.stringify(`virtual:vuython-setup:${source}`)};`,
-        `const vuythonProps = ${macros.define_props ? `defineProps(${JSON.stringify(macros.define_props)})` : '{}'};`,
-        `const vuythonEmit = ${macros.define_emits ? `defineEmits(${JSON.stringify(macros.define_emits)})` : '() => {}'};`,
+        ...script.components.map((one) => `import ${one.local} from ${JSON.stringify(one.from)};`),
+        // Python's `filter_key`, Vue's `filterKey`, which `:filter-key` sets.
+        `const vuythonProps = ${macros.define_props ? `defineProps(${JSON.stringify(macros.define_props.map((one) => one.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase())))})` : '{}'};`,
+        // The emit of the events it declares, or of its instance, which `$emit`
+        // reads in Vue's own template.
+        `const vuythonEmit = ${macros.define_emits ? `defineEmits(${JSON.stringify(macros.define_emits)})` : 'getCurrentInstance().emit'};`,
         `const vuython = vuythonSetupOf(vuythonModule.namespace)(vuythonProps, vuythonEmit);`
     ].join('\n');
 
@@ -327,9 +376,11 @@ export function vueOf(text, source) {
     return { vue: edited(text, edits), python };
 }
 
-// The setup's module, Brycomp's, published under the component's name.
+// A module Brycomp compiles: a `.py`, published under its name, which Python
+// imports it by; a component's setup, under a name of its path, which nothing
+// imports.
 export function pythonModule(python, source, { resolves = null } = {}) {
-    const named = source.split('/').pop().replace(/\.vue$/, '');
+    const named = source.endsWith('.py') ? source.split('/').pop().replace(/\.py$/, '') : `vuython_setup_${source.replace(/\W/g, '_')}`;
     const compiled = compileCommon(HOST, python, { name: source.replace(/\W/g, '_'), source, named, jsNames: ['js'], resolves, sourceContent: python });
     const { module, map, imported, jsImports, jsImported } = compiled;
     const tail = [

@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import 'vuython/bridge';
 
 const $B = globalThis.__BRYTHON__;
-const { ref } = $B.imported.vue;
+const { ref } = $B.imported._vue;
 
 it('gives its subscriptions back when its scope ends', () => {
     const items = $B.builtins.list.$factory([1]);

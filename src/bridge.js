@@ -1,16 +1,26 @@
 // What every compiled component imports, on Bryntime's engine: Vue's
 // composition API under its Python names, published as the Python module
-// `vue`, and the helpers the template's functions call, as `_vuython`.
+// `_vue`, which `vue.py` hands on, and the helpers the template's functions
+// call, as `_vuython`.
 import * as Vue from 'vue';
-import { registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, plainData, track, unsubscribe, NONE } from 'bryntime';
+import { registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, scheduleAsync, track, unsubscribe, NONE } from 'bryntime';
 
 export { withNamespace, pyError, jsCall } from 'bryntime';
 
 const $B = globalThis.__BRYTHON__;
 const _b_ = $B.builtins;
 
-// A Python call from JavaScript.
-const call = (fn, ...args) => $B.$call(fn, ...args);
+// A Python call from JavaScript, what it raises an `Error` with its Python
+// message and its line, as every other door hands it; a callback's, its
+// coroutine run on Brython's loop.
+const call = (fn, ...args) => {
+    try {
+        return $B.$call(fn, ...args);
+    } catch (error) {
+        throw pyError(error);
+    }
+};
+const run = (where) => (fn, ...args) => scheduleAsync(call(fn, ...args), where);
 const isPyCallable = (value) => value !== null && value !== undefined && value !== NONE && _b_.callable(value) === true;
 
 // The keywords a Python call handed, `watch(count, show, immediate=True)`.
@@ -23,7 +33,8 @@ function keywordsOf(args) {
 
 // `ref(value)`: Vue's ref of a Python value, which Bryntime follows, so that a
 // change in place, `items.value.append(x)`, is a change of the ref, as Vue's
-// own reactive arrays and objects are.
+// own reactive arrays and objects are. What Vue writes in it, the array a
+// `v-model` of checkboxes makes, is Python's again, a list.
 // Its subscriptions are given back when the scope it was made in ends, the
 // component's: a value that outlives the component, a store's, keeps none.
 function ref(value = NONE) {
@@ -42,7 +53,7 @@ function ref(value = NONE) {
                 return held;
             },
             set(next) {
-                held = next;
+                held = pyData(next);
                 track(held, bump, owner);
                 trigger();
             }
@@ -50,31 +61,39 @@ function ref(value = NONE) {
     });
 }
 
-// `computed(fn)`: Vue's computed of a Python function, what it hands back
-// followed as a ref's value is, so that a list or a dict changed in place, the
-// same object, wakes its readers, where Vue's own would tell nobody.
-function computed(fn) {
-    const inner = Vue.computed(() => call(fn));
+// What reads a value Vue hands on, a computed's or a prop's: the value
+// followed as a ref's is, so that a list or a dict changed in place, the same
+// object, wakes the reader, where Vue, which sees the same object, would tell
+// nobody. Given back when the scope it was made in ends.
+function follower() {
     let wake = () => {};
     const bump = () => wake();
     const owner = [];
+    const signal = Vue.customRef((read, trigger) => {
+        wake = trigger;
+        return { get: read, set() {} };
+    });
 
     if (Vue.getCurrentScope()) Vue.onScopeDispose(() => unsubscribe(owner));
-    return Vue.customRef((read, trigger) => {
-        wake = trigger;
-        return {
-            get() {
-                const value = inner.value;
+    return (value) => {
+        if (value !== bump.held) track(value, bump, owner);
+        signal.value;
+        return value;
+    };
+}
 
-                if (value !== bump.held) track(value, bump, owner);
-                read();
-                return value;
-            },
-            set(next) {
-                inner.value = next;
-            }
-        };
-    });
+// `computed(fn)`: Vue's computed of a Python function, what it hands back
+// followed.
+function computed(fn) {
+    const inner = Vue.computed(() => call(fn));
+    const follow = follower();
+
+    return Vue.customRef(() => ({
+        get: () => follow(inner.value),
+        set(next) {
+            inner.value = next;
+        }
+    }));
 }
 
 // Vue's options of a watcher, all of them, under their Python names:
@@ -105,25 +124,27 @@ const api = {
     watch(...args) {
         const [[from, then], keywords] = keywordsOf(args);
 
-        return Vue.watch(source(from), (now, before) => call(then, now, before ?? NONE), watchOptions(keywords, 'watch'));
+        return Vue.watch(source(from), (now, before) => run('watch()')(then, now, before ?? NONE), watchOptions(keywords, 'watch'));
     },
     watch_effect(...args) {
         const [[fn], keywords] = keywordsOf(args);
 
-        return Vue.watchEffect(() => call(fn), watchOptions(keywords, 'watch_effect'));
+        return Vue.watchEffect(() => run('watch_effect()')(fn), watchOptions(keywords, 'watch_effect'));
     },
-    on_before_mount: (fn) => Vue.onBeforeMount(() => call(fn)),
-    on_mounted: (fn) => Vue.onMounted(() => call(fn)),
-    on_before_update: (fn) => Vue.onBeforeUpdate(() => call(fn)),
-    on_updated: (fn) => Vue.onUpdated(() => call(fn)),
-    on_before_unmount: (fn) => Vue.onBeforeUnmount(() => call(fn)),
-    on_unmounted: (fn) => Vue.onUnmounted(() => call(fn)),
-    next_tick: (fn = NONE) => (isPyCallable(fn) ? Vue.nextTick(() => call(fn)) : Vue.nextTick()),
+    on_before_mount: (fn) => Vue.onBeforeMount(() => run('on_before_mount()')(fn)),
+    on_mounted: (fn) => Vue.onMounted(() => run('on_mounted()')(fn)),
+    on_before_update: (fn) => Vue.onBeforeUpdate(() => run('on_before_update()')(fn)),
+    on_updated: (fn) => Vue.onUpdated(() => run('on_updated()')(fn)),
+    on_before_unmount: (fn) => Vue.onBeforeUnmount(() => run('on_before_unmount()')(fn)),
+    on_unmounted: (fn) => Vue.onUnmounted(() => run('on_unmounted()')(fn)),
+    next_tick: (fn = NONE) => (isPyCallable(fn) ? Vue.nextTick(() => run('next_tick()')(fn)) : Vue.nextTick()),
     provide: (key, value) => Vue.provide(key, value),
     inject: (key, fallback = NONE) => Vue.inject(key, fallback)
 };
 
-registerModule('vue', api);
+// Published under `_vue`, which `vue.py` imports and hands on beside what
+// Python writes better itself, `reactive()`.
+registerModule('_vue', api);
 
 // The template's own: a ref read as its value, what `{{ }}` shows, a value
 // as the page's attributes take it, Python's truth, and what `v-for` walks.
@@ -133,8 +154,40 @@ registerModule('_vuython', {
     plain: (value) => (value === NONE ? undefined : plainData(value)),
     truth: (value) => $B.$bool(value),
     each: (value) => (Array.isArray(value) ? value : _b_.list.$factory(value)),
-    handle: (fn, event) => pyHandler(fn)(event)
+    handle: (fn, event) => pyHandler(fn)(event),
+    // What a `v-model` reads and writes, an expression of Python's: Vue
+    // assigns its `.value`, `selected["r"] = value` run by `put`.
+    lens: (get, put) => ({
+        get value() {
+            return call(get);
+        },
+        set value(next) {
+            call(put, pyData(next));
+        }
+    })
 });
+
+const camel = (name) => name.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+
+// A component's props as Python reads them, `props.filter_key`, of Vue's
+// `filterKey`, which `:filter-key` sets: what the parent handed, the same
+// object, which `is` and `id()` know again, each followed.
+// Each made at its first read, a render's often, in the component's scope.
+function snakeProps(props) {
+    const followers = new Map();
+    const scope = Vue.getCurrentScope();
+
+    return new Proxy(props, {
+        get(target, key) {
+            if (typeof key !== 'string') return target[key];
+
+            const name = camel(key);
+
+            if (!followers.has(name)) followers.set(name, scope ? scope.run(follower) : follower());
+            return followers.get(name)(target[name]);
+        }
+    });
+}
 
 // A module's own namespace, published under its Python name before its body
 // runs, so that another module's `import` finds it.
@@ -150,15 +203,8 @@ export function exported(namespace, name) {
     return pyExport(namespace[name], `${name}() — ${namespace.__name__}`);
 }
 
-// A function of the template's, called as Vue renders: what it raises, an
-// `Error` with its Python message and its line, as every other door hands it.
-const rendered = (fn) => (...args) => {
-    try {
-        return call(fn, ...args);
-    } catch (error) {
-        throw pyError(error);
-    }
-};
+// A function of the template's, called as Vue renders.
+const rendered = (fn) => (...args) => call(fn, ...args);
 
 // A component's setup, as its `<script setup>` calls it: what it hands the
 // template, each of its functions called from JavaScript, a handler cut to the
@@ -166,7 +212,7 @@ const rendered = (fn) => (...args) => {
 export const setupOf = (namespace) => (props, emit) => {
     const out = {};
 
-    for (const [key, value] of pyEntries(call(namespace.__setup__, props, emit))) {
+    for (const [key, value] of pyEntries(call(namespace.__setup__, snakeProps(props), emit))) {
         out[key] = key.startsWith('_vy_h') ? pyHandler(value) : typeof value === 'function' && !Vue.isRef(value) ? rendered(value) : value;
     }
     return out;
