@@ -1,40 +1,78 @@
-// A component written in Python against the same written in JavaScript, both
-// mounted by Vue: the same page at first, and after the same clicks.
+// Components written in Python against the same written in JavaScript, both
+// mounted by Vue: the same page at first, then after each gesture in turn, a
+// click on each button and name, a text typed in each field, each box and
+// radio checked, each list's last option picked.
 import { createApp, nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 
 import Counter from './fixtures/Counter.vue';
 import CounterJs from './fixtures/CounterJs.vue';
+import Effects from './fixtures/Effects.vue';
+import EffectsJs from './fixtures/EffectsJs.vue';
+import Forms from './fixtures/Forms.vue';
+import FormsJs from './fixtures/FormsJs.vue';
+import Picker from './fixtures/Picker.vue';
+import PickerJs from './fixtures/PickerJs.vue';
+import Todos from './fixtures/Todos.vue';
+import TodosJs from './fixtures/TodosJs.vue';
+import Tree from './fixtures/Tree.vue';
+import TreeJs from './fixtures/TreeJs.vue';
 
-// The page a component makes, and after each click handed, by a button's class.
-async function pages(component, clicks) {
+const settle = async () => {
+    for (let i = 0; i < 4; i++) await nextTick();
+};
+
+async function pages(component) {
     const root = document.createElement('div');
     const app = createApp(component);
     const seen = [];
+    let failed = null;
 
+    app.config.errorHandler = (error) => (failed ??= error);
     document.body.append(root);
     app.mount(root);
+    await settle();
     seen.push(root.innerHTML);
-    for (const name of clicks) {
-        root.querySelector(`button.${name}`).click();
-        await nextTick();
+
+    const typed = (one, text) => () => {
+        one.value = text;
+        one.dispatchEvent(new Event('input'));
+        one.dispatchEvent(new Event('change'));
+    };
+    const gestures = [
+        ...[...root.querySelectorAll('button, .name')].map((one) => () => one.click()),
+        ...[...root.querySelectorAll('input:not([type]), input[type=number]')].map((one) => typed(one, one.type === 'number' ? '21' : 'an')),
+        ...[...root.querySelectorAll('input[type=checkbox], input[type=radio]')].map((one) => () => one.click()),
+        ...[...root.querySelectorAll('select')].map((one) => () => {
+            one.options[one.options.length - 1].selected = true;
+            one.dispatchEvent(new Event('change'));
+        }),
+        ...[...root.querySelectorAll('button')].map((one) => () => one.click())
+    ];
+
+    for (const gesture of gestures) {
+        gesture();
+        await settle();
         seen.push(root.innerHTML);
     }
     app.unmount();
     root.remove();
+    if (failed) throw failed;
     return seen;
 }
 
 describe('a component in Python', () => {
-    it('renders as its JavaScript twin, then after each click', async () => {
-        const clicks = ['up', 'add', 'up', 'up', 'add'];
+    it.each([
+        ['a counter: a ref, computed, v-if, v-for and its index, a class of a dict', Counter, CounterJs],
+        ['forms: v-model of text, a box, boxes of a list, radios, a multiple select, a number, an item of a reactive dict', Forms, FormsJs],
+        ['a tree: a component imported, itself again, props in snake_case followed in the child, emits passed up, a template ref, global', Tree, TreeJs],
+        ['effects: watch, an async watch_effect, a lambda handler, __js__, v-else-if, a style of a dict', Effects, EffectsJs],
+        ['computed: the list or the dict it hands back changed in place, by a v-model or a handler', Todos, TodosJs],
+        ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs]
+    ])('renders as its JavaScript twin: %s', async (_, python, javascript) => {
+        const got = await pages(python);
 
-        const python = await pages(Counter, clicks);
-
-        expect(python).toEqual(await pages(CounterJs, clicks));
-        // What the clicks did, there to be compared.
-        expect(python.at(-1)).toContain('3 × 2 = 6');
-        expect(python.at(-1)).toContain('2: CUP 2');
-        expect(python.at(-1)).toContain('<p>big</p>');
+        expect(got).toEqual(await pages(javascript));
+        expect(new Set(got).size).toBeGreaterThan(2);
     });
 });
