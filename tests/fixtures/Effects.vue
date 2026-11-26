@@ -21,6 +21,20 @@ async def load():
 
 
 watch_effect(load)
+
+cleaned = ref(0)
+
+
+def clean():
+    cleaned.value += 1
+
+
+def counted(on_cleanup):
+    len(words.value)
+    on_cleanup(clean)
+
+
+watch_effect(counted)
 </script>
 
 <template>
@@ -33,4 +47,5 @@ watch_effect(load)
   <p v-else>many</p>
   <p>{{ ' | '.join(seen) }}</p>
   <p>{{ loaded }}</p>
+  <p>{{ cleaned }}</p>
 </template>

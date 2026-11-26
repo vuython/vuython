@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse as parseSfc } from 'vue/compiler-sfc';
-import { compile as compileCommon, jsImportLine } from 'brycomp';
+import { compile as compileCommon, declaredExports, jsImportLine, JS_RESERVED } from 'brycomp';
 
 const HOST = {
     name: 'vuython',
@@ -26,13 +26,22 @@ const HOST = {
 // its value and an inline handler writes through `.value`.
 const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_ref', 'define_model', 'use_template_ref']);
 
-// Vue's macros, which name the props and the events at compile time.
-const MACROS = { define_props: '_vy_props', define_emits: '_vy_emit' };
-
 // The helpers the template's functions call, imported once.
 const HELPERS = [
-    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens'
+    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens',
+    'from vue import is_ref as _vy_is_ref, _unview as _vy_unview'
 ].join('\n');
+
+// What Vue does with a prop's type beyond checking it, which only these
+// change: a boolean cast from its absence, a function default taken as it is.
+const VUE_TYPES = { bool: 'Boolean', str: 'String', callable: 'Function' };
+
+// Vue's own directives, which the template compiles; any other is the
+// script's, or one the app registered.
+const OWN_DIRECTIVES = new Set(['on', 'bind', 'model', 'if', 'else-if', 'else', 'show', 'html', 'text', 'for', 'slot', 'memo', 'once', 'pre', 'cloak', 'is']);
+
+const camel = (name) => name.replace(/[_-]([a-z])/g, (_, letter) => letter.toUpperCase());
+const exportable = (name) => /^[A-Za-z_$][\w$]*$/.test(name) && !JS_RESERVED.has(name);
 
 // Vue's template nodes and props, by number.
 const ELEMENT = 1;
@@ -133,9 +142,44 @@ function scriptParts(python, source, line) {
     const imports = [];
     const components = [];
     const bindings = new Set();
+    const imported = new Set();
     const refs = new Set();
-    const macros = {};
+    const templateRefs = new Set();
+    const macros = { models: [] };
     const edits = [];
+    const text = (node) => python.slice(begin(node), end(node));
+
+    // The names a macro is handed: a list of strings, or a dict whose keys
+    // they are.
+    const names = (node) => {
+        if (is(node, 'List', 'Tuple')) return node.elts.map((one) => one.value);
+        if (is(node, 'Dict')) return node.keys.map((one) => one.value);
+        throw new Error(`vuython — a macro is handed a list or a dict of names, not ${text(node)} (${source})`);
+    };
+
+    // A prop's declaration, Vue's own spelled in Python: its type, `int` or
+    // `(int, float)`, or its options, `{"type": int, "default": 0, "required":
+    // True, "validator": positive}`.
+    const declared = (name, options) => {
+        const { type } = options;
+
+        return {
+            name,
+            types: !type || text(type) === 'None' ? [] : is(type, 'Tuple', 'List') ? type.elts.map(text) : [text(type)],
+            default: options.default ? text(options.default) : null,
+            required: options.required ? text(options.required) === 'True' : false,
+            validator: options.validator ? text(options.validator) : null
+        };
+    };
+    const props = (node) => {
+        if (!node) return [];
+        if (!is(node, 'Dict')) return names(node).map((name) => declared(name, {}));
+        return node.keys.map((key, at) => {
+            const value = node.values[at];
+
+            return declared(key.value, is(value, 'Dict') ? Object.fromEntries(value.keys.map((one, i) => [one.value, value.values[i]])) : { type: value });
+        });
+    };
 
     // A component the script imports, as Python imports a module: `import
     // TodoItem` of TodoItem.vue beside it, `from parts import Card` of
@@ -151,9 +195,10 @@ function scriptParts(python, source, line) {
     for (const node of tree.body) {
         if (is(node, 'Import', 'ImportFrom')) {
             const dotted = (one) => (is(node, 'Import') ? one.name : node.level ? null : `${node.module}.${one.name}`);
-            const names = node.names.filter((one) => !(dotted(one) && component(dotted(one), one.asname ?? one.name.split('.').pop())));
+            const kept = node.names.filter((one) => !(dotted(one) && component(dotted(one), one.asname ?? one.name.split('.').pop())));
 
-            if (names.length) imports.push(names.length === node.names.length ? python.slice(begin(node), end(node)) : `${is(node, 'Import') ? 'import' : `from ${node.module} import`} ${names.map((one) => (one.asname ? `${one.name} as ${one.asname}` : one.name)).join(', ')}`);
+            for (const one of kept) imported.add(one.asname ?? one.name.split('.')[0]);
+            if (kept.length) imports.push(kept.length === node.names.length ? python.slice(begin(node), end(node)) : `${is(node, 'Import') ? 'import' : `from ${node.module} import`} ${kept.map((one) => (one.asname ? `${one.name} as ${one.asname}` : one.name)).join(', ')}`);
             edits.push({ from: begin(node), to: end(node), text: lined(node, 'pass') });
             continue;
         }
@@ -177,26 +222,58 @@ function scriptParts(python, source, line) {
 
         const value = is(node, 'Assign', 'AnnAssign') ? node.value : is(node, 'Expr') ? node.value : null;
 
+        // Vue's macros, which declare the props, the events and the models at
+        // compile time, each call made a name the setup is handed, and what a
+        // parent reaches, which the setup hands back.
         if (value && is(value, 'Call') && is(value.func, 'Name')) {
-            if (REF_MAKERS.has(value.func.id)) for (const target of targets) if (is(target, 'Name')) refs.add(target.id);
-            if (MACROS[value.func.id]) {
-                macros[value.func.id] = value.args[0] ? literal(python.slice(begin(value.args[0]), end(value.args[0])), source) : [];
-                edits.push({ from: begin(value), to: end(value), text: lined(value, MACROS[value.func.id]) });
+            const macro = value.func.id;
+            const as = (name) => edits.push({ from: begin(value), to: end(value), text: lined(value, name) });
+
+            if (REF_MAKERS.has(macro)) for (const target of targets) if (is(target, 'Name')) refs.add(target.id);
+            if (macro === 'use_template_ref') for (const target of targets) if (is(target, 'Name')) templateRefs.add(target.id);
+            if (macro === 'define_props') {
+                macros.props = props(value.args[0]);
+                as('_vy_props');
+            } else if (macro === 'define_emits') {
+                macros.emits = value.args[0] ? names(value.args[0]) : [];
+                as('_vy_emit');
+            } else if (macro === 'define_model') {
+                // `define_model("count", default=0)`: Vue's options as keywords.
+                macros.models.push(declared(value.args[0]?.value ?? 'model_value', Object.fromEntries(value.keywords.map((one) => [one.arg, one.value]))));
+                as(`_vy_models[${macros.models.length - 1}]`);
+            } else if (macro === 'define_expose' && is(node, 'Expr') && value.args.length === 1) {
+                macros.exposed = true;
+                edits.push({ from: begin(value), to: begin(value.args[0]), text: '_vy_exposed = (' });
             }
         }
     }
 
-    return { imports, components, body: edited(python, edits), bindings, refs, macros };
+    return { imports, components, body: edited(python, edits), bindings, imported, refs, templateRefs, macros };
 }
 
-// A macro's argument, the names of the props or events: a list of strings, or
-// a dict whose keys they are.
-function literal(text, source) {
-    const node = pythonTree(text, source).body[0].value;
+// A prop's or a model's declaration as Vue takes it: the type Vue acts on,
+// whether it is required; its default and its check, Python's, functions of the
+// module, `defs`, which Vue calls before any setup runs, the check in a
+// development build only.
+function declarationJs(one, key, defs) {
+    const parts = [];
+    const vueTypes = one.types.map((type) => VUE_TYPES[type]).filter(Boolean);
+    const made = `vuythonNamespace._vy_default_${key}`;
 
-    if (is(node, 'List', 'Tuple')) return node.elts.map((one) => one.value);
-    if (is(node, 'Dict')) return node.keys.map((one) => one.value);
-    throw new Error(`vuython — a macro is handed a list or a dict of names, not ${text} (${source})`);
+    if (vueTypes.length) parts.push(`type: ${vueTypes.length > 1 ? `[${vueTypes.join(', ')}]` : vueTypes[0]}`);
+    if (one.required) parts.push('required: true');
+    if (one.default !== null) {
+        defs.push(`def _vy_default_${key}():`, '    return (', one.default, '    )');
+        parts.push(one.types.length === 1 && one.types[0] === 'callable' ? `default: vuythonPropValue(${made})` : `default: () => vuythonPropDefault(${made})`);
+    }
+    if (one.types.length || one.validator) {
+        const classes = one.types.filter((type) => type !== 'callable').map((type) => (type === 'None' ? 'type(None)' : type));
+        const tests = [classes.length ? `isinstance(value, (${classes.join(', ')},))` : '', one.types.includes('callable') ? 'callable(value)' : ''].filter(Boolean);
+
+        defs.push(`def _vy_check_${key}(value):`, '    value = _vy_unview(value)', `    return (${tests.join(' or ') || 'True'})${one.validator ? ` and (${one.validator})(value)` : ''}`);
+        parts.push(`validator: (value) => vuythonPropCheck(vuythonNamespace._vy_check_${key}, value)`);
+    }
+    return `{ ${parts.join(', ')} }`;
 }
 
 // Each expression of the template made a function of the setup's: a read of a
@@ -206,9 +283,20 @@ function templateFunctions(template, script, source) {
     const functions = [];
     const edits = [];
     const used = new Set();
-    const props = new Set(script.macros.define_props ?? []);
+    const directives = new Set();
+    const constants = [];
+    const props = new Set((script.macros.props ?? []).map((one) => one.name));
     const start = template.loc.start.offset;
     let count = 0;
+
+    const literalOnly = (code, line) => {
+        let only = true;
+
+        walk(pythonTree(`(${code})`, source, line).body[0].value, (node) => {
+            if (!is(node, 'Constant', 'List', 'Tuple', 'Set', 'Dict', 'UnaryOp', 'USub', 'UAdd')) only = false;
+        });
+        return only;
+    };
 
     // A function of the expression, with the names the template's own loops
     // and slots give it as parameters, and the text the template calls it by.
@@ -218,18 +306,26 @@ function templateFunctions(template, script, source) {
     // line where its expression is, so that an error names that line.
     const make = ({ kind, code, scope, wrap = '', line }) => {
         const name = `_vy_${kind === 'handler' ? 'h' : kind === 'model' ? 'm' : 'v'}${count++}`;
+
+        // A value of literals alone made once for the module, as Vue hoists
+        // a constant expression: `:tags="['a', 'b']"` the same list at each
+        // render, which leaves the child as it was.
+        if (kind === 'value' && literalOnly(code, line)) {
+            constants.push(`${name}_k = (`, code, ')');
+            code = `${name}_k`;
+        }
         const params = kind === 'handler' ? ['event', ...scope] : scope;
         const head = `def ${name}(${params.join(', ')}):`;
         const def =
             kind === 'handler'
-                ? `${head}\n${indent(handlerBody(code))}`
+                ? `${head}\n${indent(handlerBody(code, line))}`
                 : kind === 'model'
-                  ? `${head}\n${indent(`def _vy_get():\n    return (\n${code}\n    )\ndef _vy_put(_vy_value):\n    ${code.trim()} = _vy_value\nreturn _vy_lens(_vy_get, _vy_put)`)}`
+                  ? `${head}\n${indent(`def _vy_get():\n    return ${wrap}(\n${code}\n    )\ndef _vy_put(_vy_value):\n    ${code.trim()} = _vy_value\nreturn _vy_lens(_vy_get, _vy_put)`)}`
                   : code.includes('\n')
                     ? `${head}\n${indent(`return ${wrap}(\n${code}\n)`)}`
                     : `${head} return ${wrap}(${code})`;
 
-        functions.push({ text: rewritten(def, [...params, '_vy_value']), line });
+        functions.push({ text: rewritten(def, [...params, '_vy_value'], line), line });
         if (kind === 'model') return `vuython.${name}(${scope.join(', ')}).value`;
         return kind === 'handler' && scope.length ? `($event) => vuython.${name}($event, ${scope.join(', ')})` : kind === 'handler' ? `vuython.${name}` : `vuython.${name}(${scope.join(', ')})`;
     };
@@ -237,17 +333,21 @@ function templateFunctions(template, script, source) {
     // A handler of a function, a method's name or a lambda, is the function
     // called with the event, if it takes one; of statements, they run. Vue's
     // `$event` and `$emit` are the handler's event and the component's emit.
-    const handlerBody = (code) => {
+    // Statements a `;` puts on one line, `a = 1; b = 2`, each on its own, which
+    // the write of a name that may hold a ref makes two of.
+    const handlerBody = (code, line) => {
         const text = code.replace(/\$event\b/g, 'event').replace(/\$emit\b/g, '_vy_emit');
-        const tree = pythonTree(text, source).body;
+        const tree = pythonTree(text, source, line).body;
+        const { begin, end } = places(text);
 
-        return tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute', 'Lambda') ? `return _vy_handle(${text.trim()}, event)` : text.trim();
+        if (tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute', 'Lambda')) return `return _vy_handle(${text.trim()}, event)`;
+        return tree.map((one) => text.slice(begin(one), end(one))).join('\n');
     };
 
     // The names of the expression rewritten, and the writes of the script's
     // names declared nonlocal.
-    const rewritten = (def, params) => {
-        const tree = pythonTree(def, source);
+    const rewritten = (def, params, line) => {
+        const tree = pythonTree(def, source, line, false);
         const { begin, end } = places(def);
         const own = new Set(params);
         const fixes = [];
@@ -263,8 +363,11 @@ function templateFunctions(template, script, source) {
 
             const store = is(node.ctx, 'Store');
 
-            if (script.bindings.has(node.id)) {
-                if (store && script.refs.has(node.id)) fixes.push({ from: end(node), to: end(node), text: '.value' });
+            // A name the script imports may hold a ref, as Vue's own
+            // template reads an import: read as its value, written through
+            // `.value`, as it cannot be bound again.
+            if (script.bindings.has(node.id) || script.imported.has(node.id)) {
+                if (store && (script.refs.has(node.id) || !script.bindings.has(node.id))) fixes.push({ from: end(node), to: end(node), text: '.value' });
                 else if (store) nonlocal.add(node.id);
                 else fixes.push({ from: begin(node), to: end(node), text: `_vy_unref(${node.id})` });
             } else if (props.has(node.id) && !store) {
@@ -272,9 +375,32 @@ function templateFunctions(template, script, source) {
             }
         });
 
-        const text = edited(def, fixes);
+        const text = maybeRefs(edited(def, fixes), nonlocal, line);
+        const names = `nonlocal ${[...nonlocal].join(', ')}\n`;
 
-        return nonlocal.size ? text.replace(/:\n/, `:\n    nonlocal ${[...nonlocal].join(', ')}\n`) : text;
+        // Declared where they are written: a `v-model`'s in its `_vy_put`.
+        if (!nonlocal.size) return text;
+        return text.includes('def _vy_put(') ? text.replace('def _vy_put(_vy_value):\n', `$&        ${names}`) : text.replace(/:\n/, `:\n    ${names}`);
+    };
+
+    // A name of the script's that is not known for a ref, which a function of
+    // its own may have made one, `doubled = doubled_ref(count)`: written
+    // through `.value` when it holds one, as Vue writes a name it cannot tell.
+    const maybeRefs = (def, names, line) => {
+        const tree = pythonTree(def, source, line, false);
+        const { begin, end } = places(def);
+        const fixes = [];
+
+        walk(tree.body[0].body, (node) => {
+            const target = is(node, 'Assign') && node.targets.length === 1 ? node.targets[0] : is(node, 'AugAssign') ? node.target : null;
+
+            if (!target || !is(target, 'Name') || !names.has(target.id)) return;
+
+            const write = def.slice(end(target), end(node));
+
+            fixes.push({ from: begin(node), to: end(node), text: `if _vy_is_ref(${target.id}): ${target.id}.value${write}\n${' '.repeat(node.col_offset)}else: ${target.id}${write}` });
+        });
+        return edited(def, fixes);
     };
 
     const visit = (node, scope) => {
@@ -307,11 +433,19 @@ function templateFunctions(template, script, source) {
 
         for (const prop of node.props) {
             // `ref="p_element"`, the element in the script's ref of that name,
-            // which Vue's own `<script setup>` links by its binding.
-            if (prop.type === ATTRIBUTE && prop.name === 'ref' && prop.value && script.bindings.has(prop.value.content)) {
+            // which Vue's own `<script setup>` links by its binding, declared
+            // in the JavaScript beside it. A ref of `use_template_ref`'s finds
+            // its element by its key.
+            if (prop.type === ATTRIBUTE && prop.name === 'ref' && prop.value && script.bindings.has(prop.value.content) && !script.templateRefs.has(prop.value.content)) {
                 used.add(prop.value.content);
-                edits.push({ from: prop.loc.start.offset - start, to: prop.loc.end.offset - start, text: `:ref="(el) => (vuython.${prop.value.content}.value = el)"` });
                 continue;
+            }
+            // `v-focus`, the script's `v_focus`, which Vue's own `<script
+            // setup>` finds as `vFocus`.
+            if (prop.type === DIRECTIVE && !OWN_DIRECTIVES.has(prop.name)) {
+                const name = `v_${prop.name.replace(/-/g, '_')}`;
+
+                if (script.bindings.has(name) || script.imported.has(name)) directives.add(name);
             }
             if (prop.type !== DIRECTIVE || !prop.exp || prop.name === 'for' || prop.name === 'slot') continue;
 
@@ -335,7 +469,8 @@ function templateFunctions(template, script, source) {
             } else if (['html', 'text'].includes(prop.name)) {
                 edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_text', line }) });
             } else {
-                throw new Error(`vuython — v-${prop.name} is not written in Python yet (${source})`);
+                // `v-memo`'s list, a directive's value: Python's, as it is.
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, line }) });
             }
         }
         // A name bound again, an inner loop's or a slot's, is one parameter:
@@ -344,7 +479,7 @@ function templateFunctions(template, script, source) {
     };
 
     for (const child of template.ast.children) visit(child, []);
-    return { text: edited(template.content, edits), functions, used };
+    return { text: edited(template.content, edits), functions, used, directives, constants };
 }
 
 // The names a slot's parameters or a loop's item bind: `props`, those of `{
@@ -374,8 +509,20 @@ export function vueOf(text, source) {
     if (!setup || !['py', 'python'].includes(setup.lang)) return null;
 
     const script = scriptParts(setup.content, source, setup.loc.start.line);
-    const template = descriptor.template ? templateFunctions(descriptor.template, script, source) : { text: '', functions: [], used: new Set() };
-    const names = [...template.functions.map((one) => one.text.match(/^def (\w+)/)[1]), ...template.used];
+    const template = descriptor.template ? templateFunctions(descriptor.template, script, source) : { text: '', functions: [], used: new Set(), directives: new Set(), constants: [] };
+    const { macros } = script;
+    // What the setup hands back: the template's functions, the refs of its
+    // elements, its directives, what a parent reaches.
+    const returned = [
+        ...template.functions.map((one) => one.text.match(/^def (\w+)/)[1]).map((one) => [one, one]),
+        ...[...template.used].map((one) => [one, one]),
+        ...[...template.directives].map((one) => [`_vy_d_${one.slice(2)}`, one]),
+        ...(macros.exposed ? [['_vy_exposed', '_vy_exposed']] : [])
+    ];
+    // Python's `filter_key`, Vue's `filterKey`, which `:filter-key` sets.
+    const declarations = [];
+    const propsJs = macros.props ? `defineProps({ ${macros.props.map((one, n) => `${camel(one.name)}: ${declarationJs(one, n, declarations)}`).join(', ')} })` : '{}';
+    const models = macros.models.map((one, n) => `const vuythonModel${n} = defineModel(${JSON.stringify(camel(one.name))}, ${declarationJs(one, `m${n}`, declarations)});`);
 
     // Laid out on the lines of the `.vue`, so that an error, and the source
     // map, name the line the author wrote: `def __setup__` on the line of the
@@ -399,27 +546,33 @@ export function vueOf(text, source) {
     };
     const [first, ...rest] = script.body.split('\n');
 
-    put(setup.loc.start.line, `def __setup__(_vy_props, _vy_emit):${first.trim() ? `\n${indent(first)}` : ''}`);
+    put(setup.loc.start.line, `def __setup__(_vy_props, _vy_emit, _vy_models):${first.trim() ? `\n${indent(first)}` : ''}`);
     for (const one of rest) put(lines.length + 1, indent(one));
     for (const one of [...template.functions].sort((a, b) => a.line - b.line)) put(Math.max(lines.length + 1, one.line), indent(one.text), one.line);
-    put(lines.length + 1, [`    return {${names.map((one) => `${JSON.stringify(one)}: ${one}`).join(', ')}}`, ...script.imports, HELPERS, ''].join('\n'), setup.loc.start.line);
+    put(
+        lines.length + 1,
+        [`    return {${returned.map(([key, value]) => `${JSON.stringify(key)}: ${value}`).join(', ')}}`, ...template.constants, ...declarations, ...script.imports, HELPERS, ''].join('\n'),
+        setup.loc.start.line
+    );
 
     const python = lines.join('\n');
 
-    const { macros } = script;
     // Named without Vue's reserved `_` and `$`, which its dev mode keeps from
     // the template.
     const js = [
-        `import { setupOf as vuythonSetupOf } from 'vuython/bridge';`,
+        `import { setupOf as vuythonSetupOf, propDefault as vuythonPropDefault, propValue as vuythonPropValue, propCheck as vuythonPropCheck } from 'vuython/bridge';`,
         `import { getCurrentInstance } from 'vue';`,
-        `import * as vuythonModule from ${JSON.stringify(`virtual:vuython-setup:${source}`)};`,
+        `import vuythonNamespace from ${JSON.stringify(`virtual:vuython-setup:${source}`)};`,
         ...script.components.map((one) => `import ${one.local} from ${JSON.stringify(one.from)};`),
-        // Python's `filter_key`, Vue's `filterKey`, which `:filter-key` sets.
-        `const vuythonProps = ${macros.define_props ? `defineProps(${JSON.stringify(macros.define_props.map((one) => one.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase())))})` : '{}'};`,
+        `const vuythonProps = ${propsJs};`,
         // The emit of the events it declares, or of its instance, which `$emit`
         // reads in Vue's own template.
-        `const vuythonEmit = ${macros.define_emits ? `defineEmits(${JSON.stringify(macros.define_emits)})` : 'getCurrentInstance().emit'};`,
-        `const vuython = vuythonSetupOf(vuythonModule.namespace)(vuythonProps, vuythonEmit);`
+        `const vuythonEmit = ${macros.emits ? `defineEmits(${JSON.stringify(macros.emits)})` : 'getCurrentInstance().emit'};`,
+        ...models,
+        `const vuython = vuythonSetupOf(vuythonNamespace)(vuythonProps, vuythonEmit, [${macros.models.map((_, n) => `vuythonModel${n}`).join(', ')}]);`,
+        ...[...template.used].map((one) => `const ${one} = vuython.${one};`),
+        ...[...template.directives].map((one) => `const ${camel(one)} = vuython._vy_d_${one.slice(2)};`),
+        ...(macros.exposed ? ['defineExpose(vuython._vy_exposed);'] : [])
     ].join('\n');
 
     // The script's block replaced by one of JavaScript, the template by its
@@ -432,22 +585,48 @@ export function vueOf(text, source) {
     return { vue: edited(text, edits), python, lines: vueLines };
 }
 
+// The names a module binds at its top level.
+function topLevelNames(body) {
+    const names = new Set();
+    const targets = (node) => {
+        if (node.id) names.add(node.id);
+        for (const one of node.elts || []) targets(one);
+    };
+
+    for (const node of body) {
+        if (node.name && !node.names) names.add(node.name);
+        for (const one of node.targets || []) targets(one);
+        if (node.target) targets(node.target);
+        for (const alias of node.names || []) if (alias.name !== '*') names.add((alias.asname || alias.name).split('.')[0]);
+    }
+    return [...names];
+}
+
 // A module Brycomp compiles: a `.py`, published under its name, which Python
 // imports it by; a component's setup, under a name of its path, which nothing
 // imports.
 export function pythonModule(python, source, { resolves = null, sourceContent = python, lines = null } = {}) {
-    const named = source.endsWith('.py') ? source.split('/').pop().replace(/\.py$/, '') : `vuython_setup_${source.replace(/\W/g, '_')}`;
+    const file = source.endsWith('.py');
+    const named = file ? source.split('/').pop().replace(/\.py$/, '') : `vuython_setup_${source.replace(/\W/g, '_')}`;
     const compiled = compileCommon(HOST, python, { name: source.replace(/\W/g, '_'), source, named, jsNames: ['js'], resolves, sourceContent });
-    const { module, map, imported, jsImports, jsImported } = compiled;
+    const { root, table, module, map, imported, jsImports, jsImported } = compiled;
+    // What JavaScript imports of a `.py`, as Reacthon hands it: `__all__` when
+    // the module declares it, as a Python caller reads it, its top-level names
+    // otherwise; and what its `__js__` imports, as it is.
+    const declaration = file ? declaredExports(HOST, root._ast, table, source, 0, compiled.src) : null;
+    const exported = file ? (declaration === null ? topLevelNames(root._ast.body) : declaration.names).filter((n) => !n.startsWith('_') && exportable(n) && !jsImported.includes(n) && n !== '__js__') : [];
+    const handedOn = file ? [...new Set(jsImported)].filter((n) => !n.startsWith('_') && exportable(n) && (declaration === null || declaration.names.includes(n))) : [];
     const tail = [
         ``,
-        `import { moduleNamespace as __vuython_namespace, jsCall as __vuython_jsCall, placeLines as __vuython_lines } from 'vuython/bridge';`,
+        `import { moduleNamespace as __vuython_namespace, exported as __vuython_exported, jsCall as __vuython_jsCall, placeLines as __vuython_lines } from 'vuython/bridge';`,
         ...jsImports.map((one) => jsImportLine(HOST, one)),
         `const __vuython_ns = __vuython_namespace(${JSON.stringify(named)});`,
         ...(lines ? [`__vuython_lines(__vuython_ns, ${JSON.stringify(lines)});`] : []),
         ...[...new Set(jsImported)].map((n) => `__vuython_ns.${n} = __vuython_jsCall(${n});`),
         `init(__vuython_ns);`,
-        `export const namespace = __vuython_ns;`
+        ...exported.map((n) => `export const ${n} = __vuython_exported(__vuython_ns, ${JSON.stringify(n)});`),
+        ...(handedOn.length ? [`export { ${handedOn.join(', ')} };`] : []),
+        `export default __vuython_ns;`
     ];
 
     return { code: `${module}\n${tail.join('\n')}`, map, imports: imported };

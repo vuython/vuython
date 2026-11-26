@@ -15,6 +15,13 @@ watchEffect(async () => {
   await nextTick()
   loaded.value = `loaded ${count}`
 })
+
+const cleaned = ref(0)
+
+watchEffect((onCleanup) => {
+  words.value.length
+  onCleanup(() => cleaned.value++)
+})
 </script>
 
 <template>
@@ -27,4 +34,5 @@ watchEffect(async () => {
   <p v-else>many</p>
   <p>{{ seen.join(' | ') }}</p>
   <p>{{ loaded }}</p>
+  <p>{{ cleaned }}</p>
 </template>

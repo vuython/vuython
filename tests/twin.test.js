@@ -1,12 +1,17 @@
 // Components written in Python against the same written in JavaScript, both
 // mounted by Vue: the same page at first, then after each gesture in turn, a
 // click on each button and name, a text typed in each field, each box and
-// radio checked, each list's last option picked.
+// radio checked, each list's last option picked; and the same warnings of
+// Vue's.
 import { createApp, nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 
+import Api from './fixtures/Api.vue';
+import ApiJs from './fixtures/ApiJs.vue';
 import Counter from './fixtures/Counter.vue';
 import CounterJs from './fixtures/CounterJs.vue';
+import Declared from './fixtures/Declared.vue';
+import DeclaredJs from './fixtures/DeclaredJs.vue';
 import Effects from './fixtures/Effects.vue';
 import EffectsJs from './fixtures/EffectsJs.vue';
 import Forms from './fixtures/Forms.vue';
@@ -28,9 +33,11 @@ async function pages(component) {
     const root = document.createElement('div');
     const app = createApp(component);
     const seen = [];
+    const warned = [];
     let failed = null;
 
     app.config.errorHandler = (error) => (failed ??= error);
+    app.config.warnHandler = (message) => warned.push(message);
     document.body.append(root);
     app.mount(root);
     await settle();
@@ -60,7 +67,7 @@ async function pages(component) {
     app.unmount();
     root.remove();
     if (failed) throw failed;
-    return seen;
+    return [...seen, `warnings: ${warned.join(' | ')}`];
 }
 
 describe('a component in Python', () => {
@@ -71,6 +78,8 @@ describe('a component in Python', () => {
         ['effects: watch, an async watch_effect, a lambda handler, __js__, v-else-if, a style of a dict', Effects, EffectsJs],
         ['slots: scoped ones, their props destructured or whole, their fallback, the parent\'s own names in them', Slots, SlotsJs],
         ['computed: the list or the dict it hands back changed in place, by a v-model or a handler', Todos, TodosJs],
+        ['declarations: props typed, defaulted, validated, cast from their absence; define_model, two of them; define_expose, read by the parent', Declared, DeclaredJs],
+        ['the rest of the API: use_id, use_template_ref, custom_ref, to_value, on_watcher_cleanup, directives of the script, a ref a function of its own made', Api, ApiJs],
         ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs]
     ])('renders as its JavaScript twin: %s', async (_, python, javascript) => {
         const got = await pages(python);

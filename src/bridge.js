@@ -23,6 +23,11 @@ const call = (fn, ...args) => {
 const run = (where) => (fn, ...args) => scheduleAsync(call(fn, ...args), where);
 const isPyCallable = (value) => value !== null && value !== undefined && value !== NONE && _b_.callable(value) === true;
 
+// What Vue writes into Python, Python's: an array a `v-model` of checkboxes
+// makes, a list. What Vue keeps raw, a component's instance, what it exposes,
+// as it is, the same object at each write.
+const python = (value) => (value !== null && typeof value === 'object' && value.__v_skip ? value : pyData(value));
+
 // The keywords a Python call handed, `watch(count, show, immediate=True)`.
 function keywordsOf(args) {
     const last = args[args.length - 1];
@@ -52,8 +57,11 @@ function ref(value = NONE) {
                 read();
                 return held;
             },
+            // The same value again tells nobody, as Vue's own ref.
             set(next) {
-                held = pyData(next);
+                next = python(next);
+                if (Object.is(next, held)) return;
+                held = next;
                 track(held, bump, owner);
                 trigger();
             }
@@ -128,33 +136,85 @@ function watchOptions(keywords, name) {
 // of them each.
 const source = (value) => (Array.isArray(value) ? value.map(source) : Vue.isRef(value) ? value : () => call(value));
 
+// A hook of Vue's that runs a Python function, with nothing, as Vue runs it.
+const hook = (register, name) => (fn) => register(() => run(`${name}()`)(fn));
+
+// `inspect(count, items)`: what it is handed, each ref read as its value and
+// each function called, logged as Python writes it, again at each change; in a
+// development build only, as Vue's own warnings are.
+function inspect(...values) {
+    if (process.env.NODE_ENV === 'production') return;
+    Vue.watch(
+        () => values.map((one) => (Vue.isRef(one) ? one.value : isPyCallable(one) ? call(one) : one)),
+        (now) => console.log(...now.map((one) => _b_.repr(one))),
+        { immediate: true }
+    );
+}
+
+// `custom_ref(factory)`: the factory handed `track` and `trigger`, and the
+// dict of `get` and `set` it hands back called by Vue.
+const customRef = (factory) =>
+    Vue.customRef((track, trigger) => {
+        const made = Object.fromEntries(pyEntries(call(factory, track, trigger)));
+
+        return { get: () => call(made.get), set: (next) => call(made.set, python(next)) };
+    });
+
 const api = {
     ref,
     _follow_alone: followAlone,
     shallow_ref: (value = NONE) => Vue.shallowRef(value),
     trigger_ref: (value) => Vue.triggerRef(value),
+    custom_ref: customRef,
     computed,
     is_ref: (value) => Vue.isRef(value),
     unref: (value) => Vue.unref(value),
+    to_value: (value) => (isPyCallable(value) && !Vue.isRef(value) ? call(value) : Vue.toValue(value)),
+    // `to_ref(props, "title")`, a prop's ref; `to_ref(lambda: …)`, a getter's.
+    to_ref: (value, ...rest) => Vue.toRef(isPyCallable(value) && !Vue.isRef(value) && !rest.length ? () => call(value) : value, ...rest),
+    // A watcher's callback handed the value, the one before and Vue's cleanup,
+    // as many of them as it takes.
     watch(...args) {
         const [[from, then], keywords] = keywordsOf(args);
 
-        return Vue.watch(source(from), (now, before) => run('watch()')(then, now, before ?? NONE), watchOptions(keywords, 'watch'));
+        return Vue.watch(source(from), (now, before, cleanup) => pyHandler(then)(now, before ?? NONE, cleanup), watchOptions(keywords, 'watch'));
     },
+    // An effect handed Vue's cleanup, if it takes it.
     watch_effect(...args) {
         const [[fn], keywords] = keywordsOf(args);
 
-        return Vue.watchEffect(() => run('watch_effect()')(fn), watchOptions(keywords, 'watch_effect'));
+        return Vue.watchEffect(pyHandler(fn), watchOptions(keywords, 'watch_effect'));
     },
-    on_before_mount: (fn) => Vue.onBeforeMount(() => run('on_before_mount()')(fn)),
-    on_mounted: (fn) => Vue.onMounted(() => run('on_mounted()')(fn)),
-    on_before_update: (fn) => Vue.onBeforeUpdate(() => run('on_before_update()')(fn)),
-    on_updated: (fn) => Vue.onUpdated(() => run('on_updated()')(fn)),
-    on_before_unmount: (fn) => Vue.onBeforeUnmount(() => run('on_before_unmount()')(fn)),
-    on_unmounted: (fn) => Vue.onUnmounted(() => run('on_unmounted()')(fn)),
+    watch_post_effect: (fn) => Vue.watchPostEffect(pyHandler(fn)),
+    watch_sync_effect: (fn) => Vue.watchSyncEffect(pyHandler(fn)),
+    on_watcher_cleanup: hook(Vue.onWatcherCleanup, 'on_watcher_cleanup'),
+    effect_scope: (detached = false) => Vue.effectScope(detached),
+    get_current_scope: () => Vue.getCurrentScope() ?? NONE,
+    on_scope_dispose: hook(Vue.onScopeDispose, 'on_scope_dispose'),
+    on_before_mount: hook(Vue.onBeforeMount, 'on_before_mount'),
+    on_mounted: hook(Vue.onMounted, 'on_mounted'),
+    on_before_update: hook(Vue.onBeforeUpdate, 'on_before_update'),
+    on_updated: hook(Vue.onUpdated, 'on_updated'),
+    on_before_unmount: hook(Vue.onBeforeUnmount, 'on_before_unmount'),
+    on_unmounted: hook(Vue.onUnmounted, 'on_unmounted'),
+    on_activated: hook(Vue.onActivated, 'on_activated'),
+    on_deactivated: hook(Vue.onDeactivated, 'on_deactivated'),
+    on_server_prefetch: hook(Vue.onServerPrefetch, 'on_server_prefetch'),
+    // What these hand their function, as much of it as it takes: the error,
+    // the instance and where, its False stopping the error there; the event
+    // of a render.
+    on_error_captured: (fn) => Vue.onErrorCaptured(pyHandler(fn)),
+    on_render_tracked: (fn) => Vue.onRenderTracked(pyHandler(fn)),
+    on_render_triggered: (fn) => Vue.onRenderTriggered(pyHandler(fn)),
     next_tick: (fn = NONE) => (isPyCallable(fn) ? Vue.nextTick(() => run('next_tick()')(fn)) : Vue.nextTick()),
     provide: (key, value) => Vue.provide(key, value),
-    inject: (key, fallback = NONE) => Vue.inject(key, fallback)
+    inject: (key, fallback = NONE) => Vue.inject(key, fallback),
+    has_injection_context: () => Vue.hasInjectionContext(),
+    use_id: () => Vue.useId(),
+    use_template_ref: (key) => Vue.useTemplateRef(key),
+    use_attrs: () => Vue.useAttrs(),
+    use_slots: () => Vue.useSlots(),
+    inspect
 };
 
 // Published under `_vue`, which `vue.py` imports and hands on beside what
@@ -177,7 +237,7 @@ registerModule('_vuython', {
             return call(get);
         },
         set value(next) {
-            call(put, pyData(next));
+            call(put, python(next));
         }
     })
 });
@@ -227,17 +287,51 @@ export function exported(namespace, name) {
     return pyExport(namespace[name], `${name}() — ${namespace.__name__}`);
 }
 
+// A prop's default, Python's, made for each instance as Vue makes one: a
+// function handed for a prop that is not one, Vue's factory, called.
+export const propDefault = (fn) => {
+    const value = call(fn);
+
+    return isPyCallable(value) ? call(value) : value;
+};
+
+// A function prop's default, the function itself, as Vue takes it.
+export const propValue = (fn) => call(fn);
+
+// A prop's type and validator, checked by Python, as Vue checks them in a
+// development build.
+export const propCheck = (fn, value) => $B.$bool(call(fn, value));
+
+// A directive of the script's, `v_focus`: a function, Vue's shorthand, or a
+// dict of its hooks under their Python names, each handed what Vue hands it,
+// as much as it takes.
+const directiveOf = (value) =>
+    isPyCallable(value) ? pyHandler(value) : $B.is_dict(value) ? Object.fromEntries(pyEntries(value).map(([key, one]) => [camel(key), pyHandler(one)])) : value;
+
+// What `define_expose` hands a parent: its functions callable from JavaScript,
+// its refs as they are, which Vue reads as their values.
+const exposedOf = (value) => Object.fromEntries(pyEntries(value).map(([key, one]) => [key, isPyCallable(one) && !Vue.isRef(one) ? pyExport(one, `${key}() — define_expose`) : one]));
+
 // A function of the template's, called as Vue renders.
 const rendered = (fn) => (...args) => call(fn, ...args);
 
 // A component's setup, as its `<script setup>` calls it: what it hands the
 // template, each of its functions called from JavaScript, a handler cut to the
-// arguments it takes, a ref as it is.
-export const setupOf = (namespace) => (props, emit) => {
+// arguments it takes, a ref as it is; its directives and what it exposes, as
+// Vue takes them.
+export const setupOf = (namespace) => (props, emit, models = []) => {
     const out = {};
 
-    for (const [key, value] of pyEntries(call(namespace.__setup__, snakeProps(props), emit))) {
-        out[key] = key.startsWith('_vy_h') ? pyHandler(value) : typeof value === 'function' && !Vue.isRef(value) ? rendered(value) : value;
+    for (const [key, value] of pyEntries(call(namespace.__setup__, snakeProps(props), emit, models))) {
+        out[key] = key.startsWith('_vy_h')
+            ? pyHandler(value)
+            : key.startsWith('_vy_d_')
+              ? directiveOf(value)
+              : key === '_vy_exposed'
+                ? exposedOf(value)
+                : typeof value === 'function' && !Vue.isRef(value)
+                  ? rendered(value)
+                  : value;
     }
     return out;
 };
