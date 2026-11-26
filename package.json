@@ -1,0 +1,51 @@
+{
+    "name": "vuython",
+    "version": "0.4.0",
+    "description": "Vue components in Python",
+    "author": "Florent Gallaire <fgallaire@gmail.com>",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/svelthon/vuython.git"
+    },
+    "bugs": {
+        "url": "https://github.com/svelthon/vuython/issues"
+    },
+    "keywords": [
+        "python",
+        "vue",
+        "brython",
+        "vite-plugin"
+    ],
+    "type": "module",
+    "main": "./src/vuython.js",
+    "exports": {
+        ".": "./src/vuython.js",
+        "./bridge": "./src/bridge.js",
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "src"
+    ],
+    "scripts": {
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "brycomp": "^0.7.0",
+        "bryntime": "^2.1.0",
+        "bryvend": "~3.14.32"
+    },
+    "peerDependencies": {
+        "vue": "^3.5.0"
+    },
+    "devDependencies": {
+        "@vitejs/plugin-vue": "^6.0.0",
+        "brycomp": "file:../brycomp",
+        "bryntime": "file:../bryntime",
+        "bryvend": "file:../bryvend",
+        "jsdom": "^29.1.1",
+        "vite": "^8",
+        "vitest": "^4.1.12",
+        "vue": "^3.5.0"
+    }
+}

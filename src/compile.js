@@ -1,0 +1,346 @@
+// Build-time half of Vuython: a `.vue` whose `<script setup lang="py">` is
+// Python becomes a `.vue` of JavaScript, which @vitejs/plugin-vue compiles as
+// it compiles any. The script runs as one Python function per instance,
+// `__setup__`, as Vue runs a `<script setup>`; each expression of the template
+// is a function of it, which the template calls; Brycomp compiles the module.
+import { parse as parseSfc } from 'vue/compiler-sfc';
+import { compile as compileCommon, jsImportLine } from 'brycomp';
+
+const HOST = {
+    name: 'vuython',
+    bridge: 'vuython/bridge',
+    runtime: { withNamespace: 'withNamespace', pyError: 'pyError' },
+    reserved: { words: [], said: '' },
+    instead: {
+        json: '`from_json(text)` reads JSON and `to_json(value)` writes it, which `__js__ = {"brylters": ["from_json", "to_json"]}` imports from Brylters',
+        random: '`js.Math.random()` draws a number',
+        time: '`js.Date.now()` reads the clock'
+    },
+    pathOption: 'path',
+    fast: '$bryntimeFast'
+};
+
+// What Vue's own `<script setup>` makes a ref of, which the template reads as
+// its value and an inline handler writes through `.value`.
+const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_ref', 'define_model', 'use_template_ref']);
+
+// Vue's macros, which name the props and the events at compile time.
+const MACROS = { define_props: '_vy_props', define_emits: '_vy_emit' };
+
+// The helpers the template's functions call, imported once.
+const HELPERS = 'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle';
+
+// Vue's template nodes and props, by number.
+const ELEMENT = 1;
+const INTERPOLATION = 5;
+const DIRECTIVE = 7;
+const COMPONENT = 1;
+
+const $B = () => globalThis.__BRYTHON__;
+const is = (node, ...names) => names.some((one) => node instanceof $B().ast[one]);
+// Python's tree of a text; what does not parse, a SyntaxError of the `.vue`,
+// on the line the text starts on (`line`) and as many below as the error is,
+// or on that line alone for a function written around the author's
+// expression (`exact` false).
+const pythonTree = (text, source, line = 1, exact = true) => {
+    try {
+        return $B()._PyPegen.run_parser(new ($B().Parser)(text, source, 'file'));
+    } catch (error) {
+        let message = String(error?.message ?? error);
+        let at = line;
+
+        try {
+            message = String($B().$getattr(error, 'msg'));
+            if (exact) at = line + Number($B().$getattr(error, 'lineno')) - 1;
+        } catch {
+            // A JavaScript error of the parser's own, its message as it is.
+        }
+        throw new SyntaxError(`vuython — SyntaxError: ${message} (${source}:${at})`);
+    }
+};
+
+// The nodes of a Python tree, each once: an object of one of Brython's AST
+// classes, which share no base of their own.
+let astClasses = null;
+const isNode = (value) => (astClasses ??= new Set(Object.values($B().ast))).has(value?.constructor);
+
+function walk(node, visit) {
+    if (Array.isArray(node)) return node.forEach((one) => walk(one, visit));
+    if (!node || typeof node !== 'object' || !isNode(node)) return;
+    visit(node);
+    for (const key of Object.keys(node)) if (key !== 'ctx') walk(node[key], visit);
+}
+
+// The names statements bind, as Python's scope has them: at any depth of
+// their `if`, `for`, `while`, `with`, `try` and `match`, and a walrus's in a
+// comprehension, but not a function's, a class's or a comprehension's own.
+// A target's names only, not the object an attribute or an item is set on.
+function boundNames(node, names = new Set()) {
+    const target = (one) => {
+        if (is(one, 'Name')) names.add(one.id);
+        else if (is(one, 'Tuple', 'List')) one.elts.forEach(target);
+        else if (is(one, 'Starred')) target(one.value);
+    };
+
+    if (Array.isArray(node)) {
+        for (const one of node) boundNames(one, names);
+        return names;
+    }
+    if (!node || typeof node !== 'object' || !isNode(node)) return names;
+    if (is(node, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef')) return names.add(node.name);
+    if (is(node, 'Lambda')) return names;
+    if (is(node, 'ListComp', 'SetComp', 'DictComp', 'GeneratorExp')) {
+        walk(node, (one) => is(one, 'NamedExpr') && target(one.target));
+        return names;
+    }
+    if (is(node, 'Assign', 'Delete')) node.targets.forEach(target);
+    if (is(node, 'AugAssign', 'AnnAssign', 'For', 'AsyncFor', 'NamedExpr')) target(node.target);
+    if (is(node, 'withitem') && node.optional_vars) target(node.optional_vars);
+    if (is(node, 'ExceptHandler', 'MatchAs', 'MatchStar') && node.name) names.add(node.name);
+    if (is(node, 'MatchMapping') && node.rest) names.add(node.rest);
+    if (is(node, 'Import', 'ImportFrom')) for (const one of node.names) if (one.name !== '*') names.add(one.asname ?? one.name.split('.')[0]);
+    for (const key of Object.keys(node)) if (key !== 'ctx') boundNames(node[key], names);
+    return names;
+}
+
+// The offset of each line of a text, so that a node's line and column say
+// where it is in characters.
+function places(text) {
+    const starts = [0];
+
+    for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
+    return { begin: (node) => starts[node.lineno - 1] + node.col_offset, end: (node) => starts[node.end_lineno - 1] + node.end_col_offset };
+}
+
+// Edits made at once, from the end, so that each place stays true.
+const edited = (text, edits) => [...edits].sort((a, b) => b.from - a.from).reduce((out, { from, to, text: put }) => out.slice(0, from) + put + out.slice(to), text);
+
+// What the script binds, and which of it is a ref; its imports, which stay at
+// the module's top; Vue's macros, by what they name.
+function scriptParts(python, source, line) {
+    const tree = pythonTree(python, source, line);
+    const { begin, end } = places(python);
+    const imports = [];
+    const bindings = new Set();
+    const refs = new Set();
+    const macros = {};
+    const edits = [];
+
+    for (const node of tree.body) {
+        if (is(node, 'Import', 'ImportFrom')) {
+            imports.push(python.slice(begin(node), end(node)));
+            edits.push({ from: begin(node), to: end(node), text: 'pass' });
+            continue;
+        }
+        boundNames(node, bindings);
+
+        const targets = is(node, 'Assign') ? node.targets : is(node, 'AugAssign', 'AnnAssign') ? [node.target] : [];
+
+        const value = is(node, 'Assign', 'AnnAssign') ? node.value : is(node, 'Expr') ? node.value : null;
+
+        if (value && is(value, 'Call') && is(value.func, 'Name')) {
+            if (REF_MAKERS.has(value.func.id)) for (const target of targets) if (is(target, 'Name')) refs.add(target.id);
+            if (MACROS[value.func.id]) {
+                macros[value.func.id] = value.args[0] ? literal(python.slice(begin(value.args[0]), end(value.args[0])), source) : [];
+                edits.push({ from: begin(value), to: end(value), text: MACROS[value.func.id] });
+            }
+        }
+    }
+
+    return { imports, body: edited(python, edits), bindings, refs, macros };
+}
+
+// A macro's argument, the names of the props or events: a list of strings, or
+// a dict whose keys they are.
+function literal(text, source) {
+    const node = pythonTree(text, source).body[0].value;
+
+    if (is(node, 'List', 'Tuple')) return node.elts.map((one) => one.value);
+    if (is(node, 'Dict')) return node.keys.map((one) => one.value);
+    throw new Error(`vuython — a macro is handed a list or a dict of names, not ${text} (${source})`);
+}
+
+// Each expression of the template made a function of the setup's: a read of a
+// name the script binds made its value, `_vy_unref(count)`, and a write of
+// one of its refs made through `.value`; a prop read off the props.
+function templateFunctions(template, script, source) {
+    const functions = [];
+    const edits = [];
+    const used = new Set();
+    const props = new Set(script.macros.define_props ?? []);
+    const start = template.loc.start.offset;
+    let count = 0;
+
+    // A function of the expression, with the names the template's own loops
+    // and slots give it as parameters, and the text the template calls it by.
+    const make = ({ kind, code, scope, wrap = '' }) => {
+        const name = `_vy_${kind === 'handler' ? 'h' : 'v'}${count++}`;
+        const params = kind === 'handler' ? ['event', ...scope] : scope;
+        const body = kind === 'handler' ? handlerBody(code) : `return ${wrap}(\n${code}\n)`;
+        const def = `def ${name}(${params.join(', ')}):\n${indent(body)}`;
+
+        functions.push(rewritten(def, params));
+        return kind === 'handler' && scope.length ? `($event) => vuython.${name}($event, ${scope.join(', ')})` : kind === 'handler' ? `vuython.${name}` : `vuython.${name}(${scope.join(', ')})`;
+    };
+
+    // A handler of a method's name is the method called with the event, if it
+    // takes one; of statements, they run.
+    const handlerBody = (code) => {
+        const text = code.replace(/\$event\b/g, 'event');
+        const tree = pythonTree(text, source).body;
+
+        return tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute') ? `return _vy_handle(${text.trim()}, event)` : text.trim();
+    };
+
+    // The names of the expression rewritten, and the writes of the script's
+    // names declared nonlocal.
+    const rewritten = (def, params) => {
+        const tree = pythonTree(def, source);
+        const { begin, end } = places(def);
+        const own = new Set(params);
+        const fixes = [];
+        const nonlocal = new Set();
+
+        walk(tree.body[0].body, (node) => {
+            if (is(node, 'comprehension')) walk(node.target, (one) => is(one, 'Name') && own.add(one.id));
+            if (is(node, 'Lambda')) for (const arg of node.args.args) own.add(arg.arg);
+            if (is(node, 'NamedExpr')) own.add(node.target.id);
+        });
+        walk(tree.body[0].body, (node) => {
+            if (!is(node, 'Name') || own.has(node.id)) return;
+
+            const store = is(node.ctx, 'Store');
+
+            if (script.bindings.has(node.id)) {
+                if (store && script.refs.has(node.id)) fixes.push({ from: end(node), to: end(node), text: '.value' });
+                else if (store) nonlocal.add(node.id);
+                else fixes.push({ from: begin(node), to: end(node), text: `_vy_unref(${node.id})` });
+            } else if (props.has(node.id) && !store) {
+                fixes.push({ from: begin(node), to: end(node), text: `_vy_props.${node.id}` });
+            }
+        });
+
+        const text = edited(def, fixes);
+
+        return nonlocal.size ? text.replace(/:\n/, `:\n    nonlocal ${[...nonlocal].join(', ')}\n`) : text;
+    };
+
+    const visit = (node, scope) => {
+        if (node.type === INTERPOLATION) {
+            const call = make({ kind: 'value', code: node.content.content, scope, wrap: '_vy_text' });
+
+            edits.push({ from: node.loc.start.offset - start, to: node.loc.end.offset - start, text: `{{ ${call} }}` });
+            return;
+        }
+        if (node.type !== ELEMENT) return;
+
+        const component = node.tagType === COMPONENT;
+        let inner = scope;
+        const loop = node.props.find((one) => one.type === DIRECTIVE && one.name === 'for');
+
+        // The loop's names, the item's and its index's, its element's own.
+        if (loop) {
+            const { source: from, value, key, index } = loop.forParseResult;
+            const call = make({ kind: 'value', code: from.content, scope, wrap: '_vy_each' });
+
+            edits.push({ from: from.loc.start.offset - start, to: from.loc.end.offset - start, text: call });
+            inner = [...new Set([...scope, ...[value, key, index].filter(Boolean).map((one) => one.content)])];
+        }
+
+        for (const prop of node.props) {
+            if (prop.type !== DIRECTIVE || !prop.exp || prop.name === 'for') continue;
+
+            const at = { from: prop.exp.loc.start.offset - start, to: prop.exp.loc.end.offset - start };
+            const code = prop.exp.content;
+
+            if (prop.name === 'on') {
+                edits.push({ ...at, text: make({ kind: 'handler', code, scope: inner }) });
+            } else if (prop.name === 'model') {
+                if (!script.refs.has(code.trim())) throw new Error(`vuython — v-model binds a ref of the script, not ${code} (${source})`);
+                used.add(code.trim());
+                edits.push({ ...at, text: `vuython.${code.trim()}.value` });
+            } else if (prop.name === 'bind') {
+                const plain = !component || ['class', 'style'].includes(prop.arg?.content);
+
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : '' }) });
+            } else if (['if', 'else-if', 'show'].includes(prop.name)) {
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_truth' }) });
+            } else if (['html', 'text'].includes(prop.name)) {
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_text' }) });
+            } else {
+                throw new Error(`vuython — v-${prop.name} is not written in Python yet (${source})`);
+            }
+        }
+        for (const child of node.children) visit(child, inner);
+    };
+
+    for (const child of template.ast.children) visit(child, []);
+    return { text: edited(template.content, edits), functions, used };
+}
+
+const indent = (text, by = '    ') => text.split('\n').map((line) => (line ? by + line : line)).join('\n');
+
+// The SFC of JavaScript a Python one becomes, and the Python module of its
+// setup; null for a component whose script is not Python.
+export function vueOf(text, source) {
+    const { descriptor, errors } = parseSfc(text, { filename: source });
+
+    if (errors.length) throw errors[0];
+
+    const setup = descriptor.scriptSetup;
+
+    if (!setup || !['py', 'python'].includes(setup.lang)) return null;
+
+    const script = scriptParts(setup.content, source, setup.loc.start.line);
+    const template = descriptor.template ? templateFunctions(descriptor.template, script, source) : { text: '', functions: [], used: new Set() };
+    const names = [...template.functions.map((one) => one.match(/^def (\w+)/)[1]), ...template.used];
+    const python = [
+        ...script.imports,
+        HELPERS,
+        '',
+        '',
+        'def __setup__(_vy_props, _vy_emit):',
+        indent(script.body.trimEnd()),
+        ...template.functions.map((one) => indent(one)),
+        `    return {${names.map((one) => `${JSON.stringify(one)}: ${one}`).join(', ')}}`,
+        ''
+    ].join('\n');
+
+    const { macros } = script;
+    // Named without Vue's reserved `_` and `$`, which its dev mode keeps from
+    // the template.
+    const js = [
+        `import { setupOf as vuythonSetupOf } from 'vuython/bridge';`,
+        `import * as vuythonModule from ${JSON.stringify(`virtual:vuython-setup:${source}`)};`,
+        `const vuythonProps = ${macros.define_props ? `defineProps(${JSON.stringify(macros.define_props)})` : '{}'};`,
+        `const vuythonEmit = ${macros.define_emits ? `defineEmits(${JSON.stringify(macros.define_emits)})` : '() => {}'};`,
+        `const vuython = vuythonSetupOf(vuythonModule.namespace)(vuythonProps, vuythonEmit);`
+    ].join('\n');
+
+    // The script's block replaced by one of JavaScript, the template by its
+    // calls; the rest, a style, as it is.
+    const open = text.lastIndexOf('<script', setup.loc.start.offset);
+    const close = text.indexOf('</script>', setup.loc.end.offset) + '</script>'.length;
+    const edits = [{ from: open, to: close, text: `<script setup>\n${js}\n</script>` }];
+
+    if (descriptor.template) edits.push({ from: descriptor.template.loc.start.offset, to: descriptor.template.loc.end.offset, text: template.text });
+    return { vue: edited(text, edits), python };
+}
+
+// The setup's module, Brycomp's, published under the component's name.
+export function pythonModule(python, source, { resolves = null } = {}) {
+    const named = source.split('/').pop().replace(/\.vue$/, '');
+    const compiled = compileCommon(HOST, python, { name: source.replace(/\W/g, '_'), source, named, jsNames: ['js'], resolves, sourceContent: python });
+    const { module, map, imported, jsImports, jsImported } = compiled;
+    const tail = [
+        ``,
+        `import { moduleNamespace as __vuython_namespace, jsCall as __vuython_jsCall } from 'vuython/bridge';`,
+        ...jsImports.map((one) => jsImportLine(HOST, one)),
+        `const __vuython_ns = __vuython_namespace(${JSON.stringify(named)});`,
+        ...[...new Set(jsImported)].map((n) => `__vuython_ns.${n} = __vuython_jsCall(${n});`),
+        `init(__vuython_ns);`,
+        `export const namespace = __vuython_ns;`
+    ];
+
+    return { code: `${module}\n${tail.join('\n')}`, map, imports: imported };
+}

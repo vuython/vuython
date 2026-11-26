@@ -1,0 +1,62 @@
+// Vuython's Vite plugin: a `.vue` whose `<script setup lang="py">` is Python is
+// written as one of JavaScript before @vitejs/plugin-vue compiles it, its
+// setup a Python module compiled at build time, as the `.py` it imports.
+// Nothing is translated while the page loads.
+import { resolve, dirname } from 'node:path';
+import { readFileSync, existsSync } from 'node:fs';
+
+import { vueOf, pythonModule } from './compile.js';
+
+// The bridge's own modules, which no file holds.
+const BRIDGED = new Set(['vue', '_vuython']);
+// A component's setup, a module of its own, named so that no `.vue` plugin
+// takes it for a component: Vite's virtual module, `\0` once resolved.
+const SETUP = 'virtual:vuython-setup:';
+
+export function vuython(options = {}) {
+    // Mirrors PYTHONPATH: where `import cart` looks after the component's own folder.
+    const searchPath = (options.path || []).map((one) => resolve(one));
+    const setups = new Map();
+
+    const pythonFiles = (names, fromDirectory) =>
+        names.flatMap((one) =>
+            BRIDGED.has(one)
+                ? []
+                : [fromDirectory, ...searchPath].map((directory) => resolve(directory, `${one.replace(/\./g, '/')}.py`)).find((candidate) => existsSync(candidate)) || []
+        );
+    const resolves = (from) => (module) => (BRIDGED.has(module) || pythonFiles([module], from).length > 0 ? 'file' : undefined);
+    const importLines = (paths) => paths.map((path) => `import ${JSON.stringify(path)};`).join('\n');
+    const setupOf = (file) => setups.get(file) ?? vueOf(readFileSync(file, 'utf8'), file)?.python;
+
+    return {
+        name: 'vuython',
+        enforce: 'pre',
+
+        resolveId(id) {
+            if (id.startsWith(SETUP)) return `\0${id}`;
+        },
+
+        load(id) {
+            if (!id.startsWith(`\0${SETUP}`)) return;
+
+            const file = id.slice(SETUP.length + 1);
+            const { code, map, imports } = pythonModule(setupOf(file), file, { resolves: resolves(dirname(file)) });
+            const prelude = importLines(pythonFiles(imports, dirname(file)));
+
+            this.addWatchFile(file);
+            if (!prelude) return { code, map };
+            return { code: `${prelude}\n${code}`, map: { ...map, mappings: ';'.repeat(prelude.split('\n').length) + map.mappings } };
+        },
+
+        transform(code, id) {
+            if (!id.endsWith('.vue') || !/<script[^>]*\blang=["']py["']/.test(code)) return;
+
+            const made = vueOf(code, id);
+
+            setups.set(id, made.python);
+            return { code: made.vue, map: null };
+        }
+    };
+}
+
+export default vuython;
