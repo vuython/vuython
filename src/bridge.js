@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, scheduleAsync, track, unsubscribe, NONE } from 'bryntime';
+import { lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, scheduleAsync, track, trackAlone, unsubscribe, NONE } from 'bryntime';
 
 export { withNamespace, pyError, jsCall } from 'bryntime';
 
@@ -96,6 +96,20 @@ function computed(fn) {
     }));
 }
 
+// What a view of `vue.py` reads a container through: told of a change of the
+// container alone, nothing under it, as Svelthon follows a keyed row, so that
+// a change of one row wakes its readers and not every reader of the whole.
+function followAlone(value) {
+    let wake = () => {};
+    const bump = () => wake();
+
+    trackAlone(value, bump, []);
+    return Vue.customRef((read, trigger) => {
+        wake = trigger;
+        return { get: () => (read(), value), set() {} };
+    });
+}
+
 // Vue's options of a watcher, all of them, under their Python names:
 // `watch(items, show, deep=True)`, a hook a Python function.
 const WATCH_OPTIONS = { immediate: 'immediate', deep: 'deep', flush: 'flush', once: 'once', on_track: 'onTrack', on_trigger: 'onTrigger' };
@@ -116,6 +130,7 @@ const source = (value) => (Array.isArray(value) ? value.map(source) : Vue.isRef(
 
 const api = {
     ref,
+    _follow_alone: followAlone,
     shallow_ref: (value = NONE) => Vue.shallowRef(value),
     trigger_ref: (value) => Vue.triggerRef(value),
     computed,

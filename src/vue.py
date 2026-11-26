@@ -4,6 +4,7 @@ dict that Vue follows as it follows its own reactive objects."""
 # Brython's loop, which runs the coroutine an async callback hands back.
 from browser import aio, window  # noqa: F401
 from _vue import (
+    _follow_alone,
     ref,
     shallow_ref,
     trigger_ref,
@@ -48,11 +49,13 @@ __all__ = [
 class _Reactive:
     """A container, its own reads made through the ref that follows it, so that
     what reads it reads again when it changes; its writes and its methods its
-    own, the changes the ref is told of."""
+    own, the changes the ref is told of. Followed alone, nothing under it: a
+    list or a dict read out of it is read through a view of its own, so that
+    a change of one wakes the readers of that one."""
 
     def __init__(self, target):
         object.__setattr__(self, "_target", target)
-        object.__setattr__(self, "_follows", ref(target))
+        object.__setattr__(self, "_follows", _follow_alone(target))
 
     def _read(self):
         return self._follows.value
@@ -61,7 +64,7 @@ class _Reactive:
         return getattr(self._read(), name)
 
     def __getitem__(self, key):
-        return self._read()[key]
+        return _view(self._read()[key])
 
     def __setitem__(self, key, value):
         self._target[key] = value
@@ -70,7 +73,7 @@ class _Reactive:
         del self._target[key]
 
     def __iter__(self):
-        return iter(self._read())
+        return iter([_view(one) for one in self._read()])
 
     def __len__(self):
         return len(self._read())
@@ -82,7 +85,7 @@ class _Reactive:
         return bool(self._read())
 
     def __eq__(self, other):
-        return self._read() == other
+        return self._read() == (other._target if isinstance(other, _Reactive) else other)
 
     def __repr__(self):
         return repr(self._read())
