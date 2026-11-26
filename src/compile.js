@@ -37,6 +37,7 @@ const HELPERS = [
 // Vue's template nodes and props, by number.
 const ELEMENT = 1;
 const INTERPOLATION = 5;
+const ATTRIBUTE = 6;
 const DIRECTIVE = 7;
 const COMPONENT = 1;
 
@@ -290,6 +291,13 @@ function templateFunctions(template, script, source) {
         }
 
         for (const prop of node.props) {
+            // `ref="p_element"`, the element in the script's ref of that name,
+            // which Vue's own `<script setup>` links by its binding.
+            if (prop.type === ATTRIBUTE && prop.name === 'ref' && prop.value && script.bindings.has(prop.value.content)) {
+                used.add(prop.value.content);
+                edits.push({ from: prop.loc.start.offset - start, to: prop.loc.end.offset - start, text: `:ref="(el) => (vuython.${prop.value.content}.value = el)"` });
+                continue;
+            }
             if (prop.type !== DIRECTIVE || !prop.exp || prop.name === 'for') continue;
 
             const at = { from: prop.exp.loc.start.offset - start, to: prop.exp.loc.end.offset - start };
@@ -327,7 +335,8 @@ const indent = (text, by = '    ') => text.split('\n').map((line) => (line ? by 
 // setup; null for a component whose script is not Python.
 export function vueOf(text, source) {
     // Its expressions are Python's, which Vue's parser would read as JavaScript.
-    const { descriptor, errors } = parseSfc(text, { filename: source, templateParseOptions: { prefixIdentifiers: false } });
+    // An empty `<script setup lang="py">` kept: its template is Python's still.
+    const { descriptor, errors } = parseSfc(text, { filename: source, ignoreEmpty: false, templateParseOptions: { prefixIdentifiers: false } });
 
     if (errors.length) throw errors[0];
 

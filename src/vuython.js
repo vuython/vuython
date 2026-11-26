@@ -60,6 +60,7 @@ export function vuython(options = {}) {
 
             const made = vueOf(code, id);
 
+            if (!made) return;
             setups.set(id, made.python);
             return { code: made.vue, map: null };
         }
