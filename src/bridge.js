@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, scheduleAsync, track, unsubscribe, NONE } from 'bryntime';
+import { lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, scheduleAsync, track, unsubscribe, NONE } from 'bryntime';
 
 export { withNamespace, pyError, jsCall } from 'bryntime';
 
@@ -197,6 +197,15 @@ export function moduleNamespace(name) {
     registerModule(name, namespace);
     return namespace;
 }
+
+// The line of the `.vue` each line of a component's Python stands for, by the
+// namespace a frame runs in: where an error is placed, a function of the
+// template on its expression's line, wherever its Python was laid out.
+const LINES = new WeakMap();
+const placed = lent.place;
+
+lent.place = (file, line, namespace) => LINES.get(namespace)?.[line - 1] ?? placed(file, line, namespace);
+export const placeLines = (namespace, lines) => LINES.set(namespace, lines);
 
 // What JavaScript imports of a module: crossed as Bryntime exports it.
 export function exported(namespace, name) {

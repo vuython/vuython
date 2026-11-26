@@ -31,7 +31,7 @@ export function vuython(options = {}) {
         );
     const resolves = (from) => (module) => (BRIDGED.has(module) || pythonFiles([module], from).length > 0 ? 'file' : undefined);
     const importLines = (paths) => paths.map((path) => `import ${JSON.stringify(path)};`).join('\n');
-    const setupOf = (file) => setups.get(file) ?? vueOf(readFileSync(file, 'utf8'), file)?.python;
+    const setupOf = (file) => setups.get(file) ?? vueOf(readFileSync(file, 'utf8'), file);
 
     return {
         name: 'vuython',
@@ -46,8 +46,11 @@ export function vuython(options = {}) {
 
             if (!setup && !id.endsWith('.py')) return;
 
+            // A setup's map shows the `.vue`, whose lines its Python keeps.
             const file = setup ? id.slice(SETUP.length + 1) : id;
-            const { code, map, imports } = pythonModule(setup ? setupOf(file) : readFileSync(file, 'utf8'), file, { resolves: resolves(dirname(file)) });
+            const text = readFileSync(file, 'utf8');
+            const made = setup ? setupOf(file) : null;
+            const { code, map, imports } = pythonModule(made ? made.python : text, file, { resolves: resolves(dirname(file)), sourceContent: text, lines: made?.lines });
             const prelude = importLines(pythonFiles(imports, dirname(file)));
 
             this.addWatchFile(file);
@@ -61,7 +64,7 @@ export function vuython(options = {}) {
             const made = vueOf(code, id);
 
             if (!made) return;
-            setups.set(id, made.python);
+            setups.set(id, made);
             return { code: made.vue, map: null };
         }
     };

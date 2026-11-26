@@ -118,6 +118,10 @@ function places(text) {
     return { begin: (node) => starts[node.lineno - 1] + node.col_offset, end: (node) => starts[node.end_lineno - 1] + node.end_col_offset };
 }
 
+// What replaces a node, on as many lines: each line of the script keeps its
+// line of the `.vue`, which an error names.
+const lined = (node, text) => text + '\n'.repeat(node.end_lineno - node.lineno);
+
 // Edits made at once, from the end, so that each place stays true.
 const edited = (text, edits) => [...edits].sort((a, b) => b.from - a.from).reduce((out, { from, to, text: put }) => out.slice(0, from) + put + out.slice(to), text);
 
@@ -150,13 +154,13 @@ function scriptParts(python, source, line) {
             const names = node.names.filter((one) => !(dotted(one) && component(dotted(one), one.asname ?? one.name.split('.').pop())));
 
             if (names.length) imports.push(names.length === node.names.length ? python.slice(begin(node), end(node)) : `${is(node, 'Import') ? 'import' : `from ${node.module} import`} ${names.map((one) => (one.asname ? `${one.name} as ${one.asname}` : one.name)).join(', ')}`);
-            edits.push({ from: begin(node), to: end(node), text: 'pass' });
+            edits.push({ from: begin(node), to: end(node), text: lined(node, 'pass') });
             continue;
         }
         // `__js__`, the script's imports of JavaScript, the module's too.
         if (is(node, 'Assign') && node.targets.length === 1 && is(node.targets[0], 'Name') && node.targets[0].id === '__js__') {
             imports.push(python.slice(begin(node), end(node)));
-            edits.push({ from: begin(node), to: end(node), text: 'pass' });
+            edits.push({ from: begin(node), to: end(node), text: lined(node, 'pass') });
             continue;
         }
         boundNames(node, bindings);
@@ -177,7 +181,7 @@ function scriptParts(python, source, line) {
             if (REF_MAKERS.has(value.func.id)) for (const target of targets) if (is(target, 'Name')) refs.add(target.id);
             if (MACROS[value.func.id]) {
                 macros[value.func.id] = value.args[0] ? literal(python.slice(begin(value.args[0]), end(value.args[0])), source) : [];
-                edits.push({ from: begin(value), to: end(value), text: MACROS[value.func.id] });
+                edits.push({ from: begin(value), to: end(value), text: lined(value, MACROS[value.func.id]) });
             }
         }
     }
@@ -210,18 +214,22 @@ function templateFunctions(template, script, source) {
     // and slots give it as parameters, and the text the template calls it by.
     // A `v-model`'s hands back what reads and writes its target, whose
     // `.value` Vue assigns.
-    const make = ({ kind, code, scope, wrap = '' }) => {
+    // Each kept with the line of the `.vue` its expression is on, and on one
+    // line where its expression is, so that an error names that line.
+    const make = ({ kind, code, scope, wrap = '', line }) => {
         const name = `_vy_${kind === 'handler' ? 'h' : kind === 'model' ? 'm' : 'v'}${count++}`;
         const params = kind === 'handler' ? ['event', ...scope] : scope;
-        const body =
+        const head = `def ${name}(${params.join(', ')}):`;
+        const def =
             kind === 'handler'
-                ? handlerBody(code)
+                ? `${head}\n${indent(handlerBody(code))}`
                 : kind === 'model'
-                  ? `def _vy_get():\n    return (\n${code}\n    )\ndef _vy_put(_vy_value):\n    ${code.trim()} = _vy_value\nreturn _vy_lens(_vy_get, _vy_put)`
-                  : `return ${wrap}(\n${code}\n)`;
-        const def = `def ${name}(${params.join(', ')}):\n${indent(body)}`;
+                  ? `${head}\n${indent(`def _vy_get():\n    return (\n${code}\n    )\ndef _vy_put(_vy_value):\n    ${code.trim()} = _vy_value\nreturn _vy_lens(_vy_get, _vy_put)`)}`
+                  : code.includes('\n')
+                    ? `${head}\n${indent(`return ${wrap}(\n${code}\n)`)}`
+                    : `${head} return ${wrap}(${code})`;
 
-        functions.push(rewritten(def, [...params, '_vy_value']));
+        functions.push({ text: rewritten(def, [...params, '_vy_value']), line });
         if (kind === 'model') return `vuython.${name}(${scope.join(', ')}).value`;
         return kind === 'handler' && scope.length ? `($event) => vuython.${name}($event, ${scope.join(', ')})` : kind === 'handler' ? `vuython.${name}` : `vuython.${name}(${scope.join(', ')})`;
     };
@@ -271,7 +279,7 @@ function templateFunctions(template, script, source) {
 
     const visit = (node, scope) => {
         if (node.type === INTERPOLATION) {
-            const call = make({ kind: 'value', code: node.content.content, scope, wrap: '_vy_text' });
+            const call = make({ kind: 'value', code: node.content.content, scope, wrap: '_vy_text', line: node.loc.start.line });
 
             edits.push({ from: node.loc.start.offset - start, to: node.loc.end.offset - start, text: `{{ ${call} }}` });
             return;
@@ -291,7 +299,7 @@ function templateFunctions(template, script, source) {
         // `[kind, label] in TABS`, the item's pair unpacked by Vue.
         if (loop) {
             const { source: from, value, key, index } = loop.forParseResult;
-            const call = make({ kind: 'value', code: from.content, scope, wrap: '_vy_each' });
+            const call = make({ kind: 'value', code: from.content, scope, wrap: '_vy_each', line: from.loc.start.line });
 
             edits.push({ from: from.loc.start.offset - start, to: from.loc.end.offset - start, text: call });
             inner = [...new Set([...scope, ...[value, key, index].filter(Boolean).flatMap((one) => patternNames(one.content))])];
@@ -309,22 +317,23 @@ function templateFunctions(template, script, source) {
 
             const at = { from: prop.exp.loc.start.offset - start, to: prop.exp.loc.end.offset - start };
             const code = prop.exp.content;
+            const line = prop.exp.loc.start.line;
 
             if (prop.name === 'on') {
-                edits.push({ ...at, text: make({ kind: 'handler', code, scope: inner }) });
+                edits.push({ ...at, text: make({ kind: 'handler', code, scope: inner, line }) });
             } else if (prop.name === 'model') {
-                edits.push({ ...at, text: make({ kind: 'model', code, scope: inner }) });
+                edits.push({ ...at, text: make({ kind: 'model', code, scope: inner, line }) });
             } else if (prop.name === 'bind') {
                 // An element's attribute as the page takes it; a component's
                 // prop as Python holds it, the same object, which the child
                 // follows.
                 const plain = !component || ['class', 'style'].includes(prop.arg?.content);
 
-                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : '' }) });
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : '', line }) });
             } else if (['if', 'else-if', 'show'].includes(prop.name)) {
-                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_truth' }) });
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_truth', line }) });
             } else if (['html', 'text'].includes(prop.name)) {
-                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_text' }) });
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_text', line }) });
             } else {
                 throw new Error(`vuython — v-${prop.name} is not written in Python yet (${source})`);
             }
@@ -366,18 +375,36 @@ export function vueOf(text, source) {
 
     const script = scriptParts(setup.content, source, setup.loc.start.line);
     const template = descriptor.template ? templateFunctions(descriptor.template, script, source) : { text: '', functions: [], used: new Set() };
-    const names = [...template.functions.map((one) => one.match(/^def (\w+)/)[1]), ...template.used];
-    const python = [
-        ...script.imports,
-        HELPERS,
-        '',
-        '',
-        'def __setup__(_vy_props, _vy_emit):',
-        indent(script.body.trimEnd()),
-        ...template.functions.map((one) => indent(one)),
-        `    return {${names.map((one) => `${JSON.stringify(one)}: ${one}`).join(', ')}}`,
-        ''
-    ].join('\n');
+    const names = [...template.functions.map((one) => one.text.match(/^def (\w+)/)[1]), ...template.used];
+
+    // Laid out on the lines of the `.vue`, so that an error, and the source
+    // map, name the line the author wrote: `def __setup__` on the line of the
+    // `<script>`, each line of the script on its own, each function of the
+    // template from its expression's line on where the template follows; the
+    // module's imports last, which run before JavaScript calls the setup.
+    // And the line of the `.vue` each line stands for, which an error names
+    // (`placeLines`): a function of the template pushed further down by the
+    // ones before it, its expression's.
+    const lines = [];
+    const vueLines = [];
+    const put = (at, text, line) => {
+        while (lines.length < at - 1) {
+            lines.push('');
+            vueLines.push(lines.length);
+        }
+        for (const one of text.split('\n')) {
+            lines.push(one);
+            vueLines.push(line ?? lines.length);
+        }
+    };
+    const [first, ...rest] = script.body.split('\n');
+
+    put(setup.loc.start.line, `def __setup__(_vy_props, _vy_emit):${first.trim() ? `\n${indent(first)}` : ''}`);
+    for (const one of rest) put(lines.length + 1, indent(one));
+    for (const one of [...template.functions].sort((a, b) => a.line - b.line)) put(Math.max(lines.length + 1, one.line), indent(one.text), one.line);
+    put(lines.length + 1, [`    return {${names.map((one) => `${JSON.stringify(one)}: ${one}`).join(', ')}}`, ...script.imports, HELPERS, ''].join('\n'), setup.loc.start.line);
+
+    const python = lines.join('\n');
 
     const { macros } = script;
     // Named without Vue's reserved `_` and `$`, which its dev mode keeps from
@@ -402,21 +429,22 @@ export function vueOf(text, source) {
     const edits = [{ from: open, to: close, text: `<script setup>\n${js}\n</script>` }];
 
     if (descriptor.template) edits.push({ from: descriptor.template.loc.start.offset, to: descriptor.template.loc.end.offset, text: template.text });
-    return { vue: edited(text, edits), python };
+    return { vue: edited(text, edits), python, lines: vueLines };
 }
 
 // A module Brycomp compiles: a `.py`, published under its name, which Python
 // imports it by; a component's setup, under a name of its path, which nothing
 // imports.
-export function pythonModule(python, source, { resolves = null } = {}) {
+export function pythonModule(python, source, { resolves = null, sourceContent = python, lines = null } = {}) {
     const named = source.endsWith('.py') ? source.split('/').pop().replace(/\.py$/, '') : `vuython_setup_${source.replace(/\W/g, '_')}`;
-    const compiled = compileCommon(HOST, python, { name: source.replace(/\W/g, '_'), source, named, jsNames: ['js'], resolves, sourceContent: python });
+    const compiled = compileCommon(HOST, python, { name: source.replace(/\W/g, '_'), source, named, jsNames: ['js'], resolves, sourceContent });
     const { module, map, imported, jsImports, jsImported } = compiled;
     const tail = [
         ``,
-        `import { moduleNamespace as __vuython_namespace, jsCall as __vuython_jsCall } from 'vuython/bridge';`,
+        `import { moduleNamespace as __vuython_namespace, jsCall as __vuython_jsCall, placeLines as __vuython_lines } from 'vuython/bridge';`,
         ...jsImports.map((one) => jsImportLine(HOST, one)),
         `const __vuython_ns = __vuython_namespace(${JSON.stringify(named)});`,
+        ...(lines ? [`__vuython_lines(__vuython_ns, ${JSON.stringify(lines)});`] : []),
         ...[...new Set(jsImported)].map((n) => `__vuython_ns.${n} = __vuython_jsCall(${n});`),
         `init(__vuython_ns);`,
         `export const namespace = __vuython_ns;`
