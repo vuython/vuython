@@ -5,6 +5,7 @@ import { effect, effectScope } from 'vue';
 import { expect, it } from 'vitest';
 
 import 'vuython/bridge';
+import { got } from './fixtures/fallbacks.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -26,4 +27,8 @@ it('gives its subscriptions back when its scope ends', () => {
     append(3);
     expect(runs).toBe(2);
     reader.effect.stop();
+});
+
+it("hands back get's default of a key a dict holds not as the caller handed it, as the dict does, and what it holds through the view", () => {
+    expect([...got()]).toEqual([true, true, true, true, true]);
 });

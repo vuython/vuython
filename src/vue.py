@@ -123,11 +123,15 @@ class _Reactive:
     def _read(self):
         return self._follows.value
 
+    def _held(self, value):
+        return _view(value)
+
     def __getattr__(self, name):
-        return getattr(self._read(), name)
+        found = getattr(self._read(), name)
+        return _handing(self, name, found) if name in _HANDS else found
 
     def __getitem__(self, key):
-        return _view(self._read()[key])
+        return self._held(self._read()[key])
 
     def __setitem__(self, key, value):
         self._target[key] = value
@@ -136,7 +140,7 @@ class _Reactive:
         del self._target[key]
 
     def __iter__(self):
-        return iter([_view(one) for one in self._read()])
+        return iter([self._held(one) for one in self._read()])
 
     def __len__(self):
         return len(self._read())
@@ -154,14 +158,39 @@ class _Reactive:
         return repr(self._read())
 
 
+# The methods of a container that hand back what it holds, each read through
+# the view as an item is: `get`, and the copy, the values and the items.
+_HANDS = {"get", "copy", "values", "items"}
+
+# What a dict hands back for a key it holds not, told from any value it holds.
+_ABSENT = object()
+
+
+def _handing(view, name, found):
+    held = view._held
+    if name == "get":
+        # The default handed, for a key the dict holds not, as it is, as the
+        # dict hands it back.
+        def get(*args):
+            if len(args) == 2:
+                one = found(args[0], _ABSENT)
+                return args[1] if one is _ABSENT else held(one)
+            return held(found(*args))
+
+        return get
+    if name == "values":
+        return lambda: [held(one) for one in found()]
+    if name == "items":
+        return lambda: [(key, held(one)) for key, one in found()]
+    raw = view._read()
+    return lambda: {key: held(one) for key, one in raw.items()} if isinstance(raw, dict) else [held(one) for one in raw]
+
+
 class _Shallow(_Reactive):
     """shallow_reactive(): the container followed, what it holds as it is."""
 
-    def __getitem__(self, key):
-        return self._read()[key]
-
-    def __iter__(self):
-        return iter(self._read())
+    def _held(self, value):
+        return value
 
 
 # The methods that change a list or a dict, which a readonly() view ignores, as
@@ -183,13 +212,13 @@ class _Readonly(_Reactive):
         super().__init__(target)
         object.__setattr__(self, "_of_reactive", of_reactive)
 
+    def _held(self, value):
+        return _readonly_view(value)
+
     def __getattr__(self, name):
         if name in _WRITES:
             return lambda *args, **kwargs: _refused(name.capitalize(), *args)
-        return getattr(self._read(), name)
-
-    def __getitem__(self, key):
-        return _readonly_view(self._read()[key])
+        return super().__getattr__(name)
 
     def __setitem__(self, key, value):
         _refused("Set", key)
@@ -197,18 +226,12 @@ class _Readonly(_Reactive):
     def __delitem__(self, key):
         _refused("Delete", key)
 
-    def __iter__(self):
-        return iter([_readonly_view(one) for one in self._read()])
-
 
 class _ShallowReadonly(_Readonly):
     """shallow_readonly(): the container read-only, what it holds as it is."""
 
-    def __getitem__(self, key):
-        return self._read()[key]
-
-    def __iter__(self):
-        return iter(self._read())
+    def _held(self, value):
+        return value
 
 
 _CONTAINERS = (list, dict)

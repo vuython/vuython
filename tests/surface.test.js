@@ -6,7 +6,7 @@ import * as Vue from 'vue';
 import { expect, it, vi } from 'vitest';
 
 import * as vue from '../src/vue.py';
-import { write } from './fixtures/frozen.py';
+import { held, write } from './fixtures/frozen.py';
 
 const REFERENCE = [
     'ref', 'computed', 'reactive', 'readonly', 'watchEffect', 'watchPostEffect', 'watchSyncEffect', 'watch', 'onWatcherCleanup',
@@ -28,12 +28,19 @@ it("has each of Vue's composition API under its Python name", () => {
 it('ignores each write through readonly() with Vue\'s warning, as Vue does', () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    expect(write()).toBe("{'count': 0, 'items': [1]}");
+    expect(write()).toBe("{'count': 0, 'items': [1], 'row': {'n': 1}}");
     expect(warned.mock.calls.map(([message]) => message)).toEqual([
         '[Vue warn] Set operation on key "count" failed: target is readonly.',
         '[Vue warn] Delete operation on key "count" failed: target is readonly.',
         '[Vue warn] Append operation on key "2" failed: target is readonly.',
-        `[Vue warn] Update operation on key "{'count': 2}" failed: target is readonly.`
+        `[Vue warn] Update operation on key "{'count': 2}" failed: target is readonly.`,
+        ...Array(4).fill('[Vue warn] Set operation on key "n" failed: target is readonly.')
     ]);
     warned.mockRestore();
+});
+
+// What a dict's get, copy, values and items hand back is read through the
+// view as an item is: reactive, read-only, or, shallow, the container itself.
+it('hands back through get what an item read hands back', () => {
+    expect(held()).toEqual([true, true, false]);
 });
