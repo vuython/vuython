@@ -795,18 +795,36 @@ export function pythonModule(python, source, { resolves = null, sourceContent = 
     const declaration = file ? declaredExports(HOST, root._ast, table, source, 0, compiled.src) : null;
     const exported = file ? (declaration === null ? topLevelNames(root._ast.body) : declaration.names).filter((n) => !n.startsWith('_') && exportable(n) && !jsImported.includes(n) && n !== '__js__') : [];
     const handedOn = file ? [...new Set(jsImported)].filter((n) => !n.startsWith('_') && exportable(n) && (declaration === null || declaration.names.includes(n))) : [];
+    // A `.py`'s body waits for an import, as Svelthon's does (Bryntime's
+    // `pythonModule`): `import optional` under an `if` not taken, in a function
+    // never called or in a `try` runs it at that statement, its exception
+    // raised there. A setup's runs as the module its `.vue` imports is
+    // evaluated.
     const tail = [
         ``,
-        `import { moduleNamespace as __vuython_namespace, exported as __vuython_exported, jsCall as __vuython_jsCall, placeLines as __vuython_lines } from 'vuython/bridge';`,
+        `import { moduleNamespace as __vuython_namespace, jsCall as __vuython_jsCall, placeLines as __vuython_lines, pythonModule as __vuython_pythonModule } from 'vuython/bridge';`,
         ...jsImports.map((one) => jsImportLine(HOST, one)),
-        `const __vuython_ns = __vuython_namespace(${JSON.stringify(named)});`,
+        `let __vuython_ns = __vuython_namespace();`,
         ...(lines ? [`__vuython_lines(__vuython_ns, ${JSON.stringify(lines)});`] : []),
         ...[...new Set(jsImported)].map((n) => `__vuython_ns.${n} = __vuython_jsCall(${n});`),
-        `init(__vuython_ns);`,
-        ...exported.map((n) => `export const ${n} = __vuython_exported(__vuython_ns, ${JSON.stringify(n)});`),
-        ...(handedOn.length ? [`export { ${handedOn.join(', ')} };`] : []),
-        `export default __vuython_ns;`
+        `const __vuython_load = __vuython_pythonModule(__vuython_ns, ${JSON.stringify(named)}, (next) => { __vuython_ns = next; }, () => init(__vuython_ns));`,
+        ...(file ? [`export default __vuython_load;`, `export const __vuython_module = () => __vuython_ns;`] : [`__vuython_load();`, `export default __vuython_ns;`]),
+        ...(handedOn.length ? [`export { ${handedOn.join(', ')} };`] : [])
     ];
 
-    return { code: `${module}\n${tail.join('\n')}`, map, imports: imported };
+    // What JavaScript imports of a `.py`, `waiting` the module above: its body
+    // run as this is evaluated, as importing a JavaScript module runs it, and
+    // the names it exports.
+    const facade = (waiting) =>
+        [
+            `import __vuython_load, { __vuython_module } from ${JSON.stringify(waiting)};`,
+            `import { exported as __vuython_exported } from 'vuython/bridge';`,
+            `__vuython_load();`,
+            `const __vuython_ns = __vuython_module();`,
+            ...exported.map((n) => `export const ${n} = __vuython_exported(__vuython_ns, ${JSON.stringify(n)});`),
+            ...(handedOn.length ? [`export { ${handedOn.join(', ')} } from ${JSON.stringify(waiting)};`] : []),
+            `export default __vuython_ns;`
+        ].join('\n');
+
+    return { code: `${module}\n${tail.join('\n')}`, map, imports: imported, facade };
 }

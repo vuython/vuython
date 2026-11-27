@@ -47,7 +47,8 @@ it('refuses two .py of one name, and takes a rename', () => {
     const left = join(folder, 'a', 'labels.py');
     const right = join(folder, 'b', 'labels.py');
     const plugin = vuython();
-    const load = (file) => plugin.load.call({ addWatchFile() {} }, file);
+    // The module itself, whose body waits for an import.
+    const load = (file) => plugin.load.call({ addWatchFile() {} }, `${file}?python`);
 
     mkdirSync(dirname(left));
     mkdirSync(dirname(right));

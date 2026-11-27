@@ -16,6 +16,8 @@ const BRIDGED = new Set(['_vue', '_vuython', '_brylters']);
 // A component's setup, a module of its own, named so that no `.vue` plugin
 // takes it for a component: Vite's virtual module, `\0` once resolved.
 const SETUP = 'virtual:vuython-setup:';
+// The query a `.py` is served under as the module whose body waits for an import.
+const WAITING = '?python';
 
 export function vuython(options = {}) {
     // Mirrors PYTHONPATH: where `import cart` looks after the component's own folder.
@@ -67,22 +69,30 @@ export function vuython(options = {}) {
             if (id.startsWith(SETUP)) return `\0${id}`;
         },
 
+        // A `.py` is served twice, as Svelthon serves it. Under `?python`, the
+        // module itself, whose body waits for an import, which the `.py` it
+        // imports are evaluated as first. Under its own path, what JavaScript
+        // imports: the same module, its body run as it is evaluated.
         load(id) {
             const setup = id.startsWith(`\0${SETUP}`);
+            const waiting = id.endsWith(`.py${WAITING}`);
 
             // A `.py` file, not one of Vue's requests of a part of a `.vue`.
-            if (!setup && (!id.endsWith('.py') || id.includes('?'))) return;
+            if (!setup && !waiting && (!id.endsWith('.py') || id.includes('?'))) return;
 
             // A setup's map shows the `.vue`, whose lines its Python keeps.
-            const file = setup ? id.slice(SETUP.length + 1) : id;
+            const file = setup ? id.slice(SETUP.length + 1) : waiting ? id.slice(0, -WAITING.length) : id;
             const text = readFileSync(file, 'utf8');
             const made = setup ? setupOf(file) : null;
 
             if (!setup) claim(file);
-            const { code, map, imports } = pythonModule(made ? made.python : text, file, { resolves: resolves(dirname(file)), sourceContent: text, lines: made?.lines });
-            const prelude = importLines(pythonFiles(imports, dirname(file)));
+            const { code, map, imports, facade } = pythonModule(made ? made.python : text, file, { resolves: resolves(dirname(file)), sourceContent: text, lines: made?.lines });
 
             this.addWatchFile(file);
+            if (!setup && !waiting) return { code: facade(`${file}${WAITING}`), map: null };
+
+            const prelude = importLines(pythonFiles(imports, dirname(file)).map((path) => `${path}${WAITING}`));
+
             if (!prelude) return { code, map };
             return { code: `${prelude}\n${code}`, map: { ...map, mappings: ';'.repeat(prelude.split('\n').length) + map.mappings } };
         },

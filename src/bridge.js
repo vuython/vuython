@@ -6,7 +6,7 @@ import * as Vue from 'vue';
 import { host as runtime, lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackAlone, unsubscribe, writeAttr, NONE } from 'bryntime';
 import { host as brylters, helpers } from 'brylters';
 
-export { withNamespace, pyError, jsCall } from 'bryntime';
+export { withNamespace, pyError, jsCall, pythonModule } from 'bryntime';
 
 const $B = globalThis.__BRYTHON__;
 const _b_ = $B.builtins;
@@ -376,14 +376,9 @@ function snakeProps(props) {
     });
 }
 
-// A module's own namespace, published under its Python name before its body
-// runs, so that another module's `import` finds it.
-export function moduleNamespace(name) {
-    const namespace = { js: globalThis };
-
-    registerModule(name, namespace);
-    return namespace;
-}
+// A module's own namespace, which Bryntime publishes under its Python name as
+// its body starts (`pythonModule`), so that another module's `import` finds it.
+export const moduleNamespace = () => ({ js: globalThis });
 
 // The line of the `.vue` each line of a component's Python stands for, by the
 // namespace a frame runs in: where an error is placed, a function of the
