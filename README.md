@@ -4,7 +4,7 @@
     <img src="img/vuython-512.png" alt="Vuython" width="178"/>
 </div>
 
-**Vue components in Python.**
+**Vue components in Python, for Flask and Django developers.**
 
 ```vue
 <script setup lang="py">
@@ -70,6 +70,63 @@ A component imports another as Python imports a module, `import TodoItem` for
 it or in a folder of the plugin's `path`, `vuython({ path: ["src/lib"] })`, and
 Brython's `browser` and `javascript`. Python's standard library does not ship:
 an import of any other module is refused at its line when the site is built.
+
+## With Flask
+
+[`examples/flask`](examples/flask) is a page Flask renders, whose todos a
+Python component shows and changes:
+
+```sh
+cd examples/flask
+npm install && npm run build
+pip install flask && flask run
+```
+
+Vite builds the components into Flask's `static/` as `main.js`, which the page
+loads; `npm run watch` builds them again at each save. The server hands its
+data in a script of JSON:
+
+```html
+<div id="todos"></div>
+<script id="todos-data" type="application/json">{{ todos|tojson }}</script>
+<script type="module" src="{{ url_for('static', filename='main.js') }}"></script>
+```
+
+which the component reads as Python's values, `None` for `null`, and sends a
+change back:
+
+```python
+from browser import document
+
+todos = ref(from_json(document["todos-data"].text))
+
+def save():
+    js.fetch("/todos", {"method": "POST", "headers": {"Content-Type": "application/json"}, "body": to_json(todos.value)})
+```
+
+## With Django
+
+The same, Django's `json_script` writing the script of JSON, and Vite's
+`outDir` the `static/` of an app:
+
+```html
+{% load static %}
+{% csrf_token %}
+<div id="todos"></div>
+{{ todos|json_script:"todos-data" }}
+<script type="module" src="{% static 'main.js' %}"></script>
+```
+
+A `fetch` that posts carries the token `{% csrf_token %}` writes, in an
+`X-CSRFToken` header:
+
+```python
+token = document.select_one("[name=csrfmiddlewaretoken]").value
+js.fetch("/todos", {"method": "POST", "headers": {"Content-Type": "application/json", "X-CSRFToken": token}, "body": to_json(todos.value)})
+```
+
+The `{{ }}` of a `.vue` never meet Django's: Vite has compiled them before
+Django renders the page.
 
 ## Script
 

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Todos</title>
+    <style>.done { text-decoration: line-through; }</style>
+</head>
+<body>
+    <h1>Todos</h1>
+    <div id="todos"></div>
+    <script id="todos-data" type="application/json">{{ todos|tojson }}</script>
+    <script type="module" src="{{ url_for('static', filename='main.js') }}"></script>
+</body>
+</html>
