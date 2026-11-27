@@ -13,7 +13,8 @@ const flags = [
   isReactive(state), isReadonly(state), isProxy(state),
   isReactive(frozen), isReadonly(frozen), isProxy(frozen),
   isReactive(shallow), isProxy({ a: 1 }), isReadonly(shallowFrozen),
-  toRaw(state) === toRaw(frozen), reactive(holder.value) === holder.value
+  toRaw(state) === toRaw(frozen), reactive(holder.value) === holder.value,
+  ref(name) === name
 ]
 
 function bump() {

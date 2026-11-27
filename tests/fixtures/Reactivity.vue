@@ -14,6 +14,7 @@ flags = [
     is_reactive(frozen), is_readonly(frozen), is_proxy(frozen),
     is_reactive(shallow), is_proxy({"a": 1}), is_readonly(shallow_frozen),
     to_raw(state) is to_raw(frozen), reactive(holder.value) is holder.value,
+    ref(name) is name,
 ]
 
 

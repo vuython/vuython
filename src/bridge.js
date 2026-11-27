@@ -47,7 +47,10 @@ function keywordsOf(args) {
 // Its subscriptions are given back when the scope it was made in ends, the
 // component's: a value that outlives the component, a store's, keeps none.
 // A value `mark_raw()` marked followed only as the ref's, as Vue's own ref.
+// A ref handed back as it is, as Vue's `ref()`.
 function ref(value = NONE) {
+    if (Vue.isRef(value)) return value;
+
     let held = value;
     let wake = () => {};
     const bump = () => wake();
