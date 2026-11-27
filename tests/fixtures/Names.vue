@@ -27,7 +27,7 @@ try:
 except ValueError as j:
     k = str(j)
 if clicks.value == 0:
-    from cart import helper as l
+    from pantry import helper as l
 if m := "walrus":
     pass
 [(n := one) for one in ["comprehension"]]

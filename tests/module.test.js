@@ -2,18 +2,18 @@
 import { createApp, nextTick } from 'vue';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import * as cart from './fixtures/cart.py';
+import * as pantry from './fixtures/pantry.py';
 import Inspected from './fixtures/Inspected.vue';
 
 afterEach(() => vi.restoreAllMocks());
 
 it('hands JavaScript what its __all__ declares, its refs as they are', () => {
-    expect(Object.keys(cart)).toEqual(expect.arrayContaining(['add', 'count', 'items', 'total']));
-    expect('helper' in cart).toBe(false);
-    cart.add('pen', 2);
-    cart.add('ink', 3);
-    expect(cart.count.value).toBe(2);
-    expect(cart.total()).toBe(5);
+    expect(Object.keys(pantry)).toEqual(expect.arrayContaining(['add', 'count', 'items', 'total']));
+    expect('helper' in pantry).toBe(false);
+    pantry.add('pen', 2);
+    pantry.add('ink', 3);
+    expect(pantry.count.value).toBe(2);
+    expect(pantry.total()).toBe(5);
 });
 
 it('logs what inspect is handed as Python writes it, again at each change', async () => {

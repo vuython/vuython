@@ -2,8 +2,8 @@
 // written as one of JavaScript before @vitejs/plugin-vue compiles it, its
 // setup a Python module compiled at build time, as the `.py` it imports.
 // Nothing is translated while the page loads.
-import { resolve, dirname } from 'node:path';
-import { readFileSync, existsSync } from 'node:fs';
+import { basename, dirname, relative, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { vueOf, pythonModule } from './compile.js';
@@ -21,15 +21,41 @@ export function vuython(options = {}) {
     // Mirrors PYTHONPATH: where `import cart` looks after the component's own folder.
     const searchPath = (options.path || []).map((one) => resolve(one));
     const setups = new Map();
+    const claimed = new Map();
 
+    // A module found by its file name alone, beside the component or on the
+    // path, as Svelthon finds one: a directory is no package, which Brycomp
+    // refuses with what to write instead.
     const pythonFiles = (names, fromDirectory) =>
         names.flatMap((one) =>
             BRIDGED.has(one)
                 ? []
-                : (OWN[one] ??
-                  ([fromDirectory, ...searchPath].map((directory) => resolve(directory, `${one.replace(/\./g, '/')}.py`)).find((candidate) => existsSync(candidate)) || []))
+                : (OWN[one] ?? ([fromDirectory, ...searchPath].map((directory) => resolve(directory, `${one}.py`)).find((candidate) => existsSync(candidate)) || []))
         );
-    const resolves = (from) => (module) => (BRIDGED.has(module) || pythonFiles([module], from).length > 0 ? 'file' : undefined);
+    const resolves = (from) => (module) => {
+        if (BRIDGED.has(module) || pythonFiles([module], from).length > 0) return 'file';
+
+        const [first] = module.split('.');
+
+        return [from, ...searchPath].some((directory) => statSync(resolve(directory, first), { throwIfNoEntry: false })?.isDirectory()) ? 'package' : undefined;
+    };
+    // The name Python imports a `.py` by, its file name, one file to a name, as
+    // Svelthon claims it: `a/labels.py` and `b/labels.py` are both `labels`, and
+    // `import labels` cannot say which directory it means, so the second is
+    // refused; a first one gone is a rename.
+    const claim = (file) => {
+        const name = basename(file, '.py');
+        const first = claimed.get(name);
+
+        if (first !== undefined && first !== file && existsSync(first)) {
+            throw new Error(
+                `vuython — \`${relative(process.cwd(), file)}\` and \`${relative(process.cwd(), first)}\` are both imported as \`${name}\`, ` +
+                    `so one would silently replace the other. Rename one of them: a module's Python name is its file name, ` +
+                    `and \`import ${name}\` cannot say which directory it means.`
+            );
+        }
+        claimed.set(name, file);
+    };
     const importLines = (paths) => paths.map((path) => `import ${JSON.stringify(path)};`).join('\n');
     const setupOf = (file) => setups.get(file) ?? vueOf(readFileSync(file, 'utf8'), file);
 
@@ -51,6 +77,8 @@ export function vuython(options = {}) {
             const file = setup ? id.slice(SETUP.length + 1) : id;
             const text = readFileSync(file, 'utf8');
             const made = setup ? setupOf(file) : null;
+
+            if (!setup) claim(file);
             const { code, map, imports } = pythonModule(made ? made.python : text, file, { resolves: resolves(dirname(file)), sourceContent: text, lines: made?.lines });
             const prelude = importLines(pythonFiles(imports, dirname(file)));
 
