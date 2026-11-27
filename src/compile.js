@@ -354,7 +354,7 @@ function templateFunctions(template, script, source) {
     // Statements a `;` puts on one line, `a = 1; b = 2`, each on its own, which
     // the write of a name that may hold a ref makes two of.
     const handlerBody = (code, line) => {
-        const text = code.replace(/\$event\b/g, 'event').replace(/\$emit\b/g, '_vy_emit');
+        const text = eventNames(code, source, line);
         const tree = pythonTree(text, source, line).body;
         const { begin, end } = places(text);
 
@@ -537,6 +537,24 @@ const attribute = (name, code) =>
 
 // The text of a template made a Python string.
 const pyString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
+
+// Vue's `$event` and `$emit` in a handler, the handler's event and the
+// component's emit where Python reads a name there, the text they are in a
+// string: each made a name of the same length to be parsed, then written back.
+const EVENT_NAMES = { $event: 'event', $emit: '_vy_emit' };
+
+function eventNames(code, source, line) {
+    const found = [...code.matchAll(/\$(?:event|emit)\b/g)];
+
+    if (!found.length) return code;
+
+    const parsed = found.reduce((text, one) => `${text.slice(0, one.index)}_${text.slice(one.index + 1)}`, code);
+    const { begin } = places(parsed);
+    const names = new Set();
+
+    walk(pythonTree(parsed, source, line), (node) => is(node, 'Name') && names.add(begin(node)));
+    return found.reduceRight((text, one) => (names.has(one.index) ? text.slice(0, one.index) + EVENT_NAMES[one[0]] + text.slice(one.index + one[0].length) : text), code);
+}
 
 // The key a loop's first element is given, `<li :key="id(x)">`, which Vue
 // takes on the `<template>` that loops; the comments before it passed.

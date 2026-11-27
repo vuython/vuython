@@ -81,6 +81,13 @@ describe('a template of Python', () => {
         expect(vue).toMatch(/<template v-for="[^"]*" :key="[^"]*">\n<!-- a row --><!-- its key --><li>/);
     });
 
+    it("leaves $event and $emit as they are in a handler's string", () => {
+        const { python } = vueOf(component(`<button @click="label = '$event / $emit'; print($event, f'{$event.type} $emit')">x</button>`), 'Shelf.vue');
+
+        expect(python).toContain("label = '$event / $emit'");
+        expect(python).toContain(`print(event, f'{_vy_read_attr(event, "type")} $emit')`);
+    });
+
     it('keeps each line of the .vue, a comment and a tag on two lines included', () => {
         const { python } = vueOf(component('{# one\n   two #}\n{% if xs %}<p>{{ xs[0] }}</p>{% endif %}'), 'Shelf.vue');
 
