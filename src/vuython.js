@@ -67,6 +67,18 @@ export function vuython(options = {}) {
             if (!made) return;
             setups.set(id, made);
             return { code: made.vue, map: null };
+        },
+
+        // A `.vue` saved: its setup, a module of its own, made again with it.
+        handleHotUpdate({ file, server, modules }) {
+            if (!file.endsWith('.vue')) return;
+            setups.delete(file);
+
+            const setup = server.moduleGraph.getModuleById(`\0${SETUP}${file}`);
+
+            if (!setup) return;
+            server.moduleGraph.invalidateModule(setup);
+            return [...modules, setup];
         }
     };
 }
