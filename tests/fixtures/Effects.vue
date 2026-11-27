@@ -39,12 +39,12 @@ watch_effect(counted)
 
 <template>
   <input class="query" v-model="query">
-  <ul><li v-for="(word, at) in shown" :key="word" :class="{'odd': at % 2}" :style="{'color': 'red' if at == 0 else 'blue'}">{{ at }}. {{ word }}</li></ul>
+  <ul>{% for at, word in enumerate(shown) %}<li :key="word" :class="{'odd': at % 2}" :style="{'color': 'red' if at == 0 else 'blue'}">{{ at }}. {{ word }}</li>{% endfor %}</ul>
   <button class="add" @click="words.append(f'kiwi {len(words)}')">add</button>
   <button class="clear" @click="lambda: seen.clear()">clear</button>
-  <p v-if="not shown">none</p>
-  <p v-else-if="len(shown) == 1">one</p>
-  <p v-else>many</p>
+  {% if not shown %}<p>none</p>
+  {% elif len(shown) == 1 %}<p>one</p>
+  {% else %}<p>many</p>{% endif %}
   <p>{{ ' | '.join(seen) }}</p>
   <p>{{ loaded }}</p>
   <p>{{ cleaned }}</p>

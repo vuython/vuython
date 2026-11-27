@@ -16,12 +16,12 @@ def rename_first():
 
 <template>
   <ul>
-    <li v-for="todo in shown" :key="todo['id']">
+    {% for todo in shown %}<li :key="todo['id']">
       <input type="checkbox" v-model="todo['done']">
       <span :class="{'done': todo['done']}">{{ todo["text"] }}</span>
-    </li>
+    </li>{% endfor %}
   </ul>
-  <p v-if="first">First: {{ first["text"] }}, {{ 'done' if first["done"] else 'to do' }}</p>
+  {% if first %}<p>First: {{ first["text"] }}, {{ 'done' if first["done"] else 'to do' }}</p>{% endif %}
   <button @click="rename_first">Rename first</button>
   <button @click="hide_done = not hide_done">{{ 'Show all' if hide_done else 'Hide done' }}</button>
 </template>

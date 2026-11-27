@@ -7,9 +7,9 @@ picked = ref(None)
 
 <template>
   <ul>
-    <li v-for="(item, index) in items" :key="item['id']" @click="picked = item">
+    {% for index, item in enumerate(items) %}<li :key="item['id']" @click="picked = item">
       <slot name="item" :item="item" :index="index" :picked="item is picked">{{ item["name"] }}</slot>
-    </li>
+    </li>{% endfor %}
   </ul>
   <slot name="footer" :count="len(items)" :last="items[-1] if items else None"></slot>
 </template>

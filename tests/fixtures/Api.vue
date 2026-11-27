@@ -54,5 +54,5 @@ def v_mark(el, binding):
   <button @click="count += 1">Add</button>
   <button @click="doubled = 10">Ten</button>
   <button @click="measure">Measure</button>
-  <ul><li v-for="line in log">{{ line }}</li></ul>
+  <ul>{% for line in log %}<li>{{ line }}</li>{% endfor %}</ul>
 </template>

@@ -31,8 +31,9 @@
         "test": "vitest run"
     },
     "dependencies": {
-        "brycomp": "^0.7.0",
-        "bryntime": "^2.1.0",
+        "brycomp": "^0.7.1",
+        "brylters": "^0.5.0",
+        "bryntime": "^2.2.0",
         "bryvend": "~3.14.32"
     },
     "peerDependencies": {
@@ -41,6 +42,7 @@
     "devDependencies": {
         "@vitejs/plugin-vue": "^6.0.0",
         "brycomp": "file:../brycomp",
+        "brylters": "file:../brylters",
         "bryntime": "file:../bryntime",
         "bryvend": "file:../bryvend",
         "jsdom": "^29.1.1",

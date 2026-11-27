@@ -1,0 +1,54 @@
+// What a template of Python refuses, and on which line of the `.vue` it says so.
+import { describe, expect, it } from 'vitest';
+
+import { vueOf } from '../src/compile.js';
+
+const component = (template) => `<script setup lang="py">\nxs = [1]\n</script>\n\n<template>\n${template}\n</template>\n`;
+
+describe('a template of Python', () => {
+    it.each([
+        ['<li v-for="x in xs">{{ x }}</li>', 'writes v-for as Jinja does, {% for %}'],
+        ['<p v-if="xs">some</p>', 'writes v-if as Jinja does, {% if %}'],
+        ['<p v-pre>{{ xs }}</p>', 'writes v-pre as Jinja does, {% raw %}'],
+        ['{% set y = 2 %}', '{% set %} has no place here: a template sets no name: compute it in the script, with computed() (Shelf.vue:6)'],
+        ['{% include "row.html" %}', 'a page is composed by components here'],
+        ['<li {% if xs %}class="on"{% endif %}>', 'a tag holds no {% %} nor {{ }} between its attributes'],
+        ['<p class="{% if xs %}on{% endif %}">', 'an attribute holds no {% %}'],
+        ['\n{% for x in xs %}<b>{{ x }}</b>', '{% for %} is never closed by {% endfor %} (Shelf.vue:7)'],
+        ['{% endif %}', '{% endif %} closes no {% if %}'],
+        ['{% else %}', '{% else %} follows an {% if %}, an {% elif %} or a {% for %}'],
+        ['{% while xs %}', '{% while %} is no tag of a template'],
+        ['{%- if xs -%}<p>some</p>{% endif %}', '`{%-` and `-%}` trim spaces in Jinja'],
+        ['<p>{{- xs[0] }}</p>', '`{{-` and `-}}` trim spaces in Jinja'],
+        ['\n\n<p>{{ xs + }}</p>', /^vuython — SyntaxError: .+ \(Shelf\.vue:8\)$/],
+        ['\n<button @click="xs.append(">add</button>', /^vuython — SyntaxError: .+ \(Shelf\.vue:7\)$/],
+        ['<input v-model="xs[">', /^vuython — SyntaxError: .+ \(Shelf\.vue:6\)$/]
+    ])('refuses %s', (template, message) => {
+        expect(() => vueOf(component(template), 'Shelf.vue')).toThrow(message);
+    });
+
+    it("says a script's SyntaxError at its line of the .vue", () => {
+        expect(() => vueOf('<script setup lang="py">\nxs = [1]\nys = [\n</script>\n\n<template><p>{{ xs }}</p></template>\n', 'Shelf.vue')).toThrow(
+            /^vuython — SyntaxError: .+ \(Shelf\.vue:3\)$/
+        );
+    });
+
+    it("follows the script's language, with none of its own", () => {
+        expect(() => vueOf('<script setup lang="py">\nx = 1\n</script>\n\n<template lang="py"><p>{{ x }}</p></template>\n', 'A.vue')).toThrow(
+            'the template of a Python component is Python, as its script says: it takes no lang (A.vue:5)'
+        );
+    });
+
+    it('is found past a script whose text holds a <template>', () => {
+        const { vue } = vueOf('<script setup lang="py">\nx = "<template>"\n</script>\n\n<template>{% if x %}<p>{{ x }}</p>{% endif %}</template>\n', 'A.vue');
+
+        expect(vue).toContain('v-if=');
+    });
+
+    it('keeps each line of the .vue, a comment and a tag on two lines included', () => {
+        const { python } = vueOf(component('{# one\n   two #}\n{% if xs %}<p>{{ xs[0] }}</p>{% endif %}'), 'Shelf.vue');
+
+        // `{% if xs %}` is on the 8th line of the `.vue`.
+        expect(python.split('\n').findIndex((line) => line.includes('_vy_truth(_vy_unref(xs))')) + 1).toBe(8);
+    });
+});

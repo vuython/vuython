@@ -8,7 +8,7 @@ chosen = ref(None)
 
 <template>
   <ul>
-    <Choice v-for="item in items" :item="item" :chosen="chosen" :key-id="id(item)" @pick="chosen = $event"></Choice>
+    {% for item in items %}<Choice :item="item" :chosen="chosen" :key-id="id(item)" @pick="chosen = $event"></Choice>{% endfor %}
   </ul>
   <p>{{ chosen["name"] if chosen else 'none' }}, {{ 'found' if chosen in items else 'not found' }}</p>
 </template>

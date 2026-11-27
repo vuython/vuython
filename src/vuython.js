@@ -12,7 +12,7 @@ import { vueOf, pythonModule } from './compile.js';
 const OWN = { vue: fileURLToPath(new URL('./vue.py', import.meta.url)) };
 
 // The bridge's own modules, which no file holds.
-const BRIDGED = new Set(['_vue', '_vuython']);
+const BRIDGED = new Set(['_vue', '_vuython', '_brylters']);
 // A component's setup, a module of its own, named so that no `.vue` plugin
 // takes it for a component: Vite's virtual module, `\0` once resolved.
 const SETUP = 'virtual:vuython-setup:';

@@ -6,12 +6,17 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse as parseSfc } from 'vue/compiler-sfc';
-import { compile as compileCommon, declaredExports, jsImportLine, JS_RESERVED } from 'brycomp';
+import { compile as compileCommon, declaredExports, jsImportLine, templateDots, JS_RESERVED } from 'brycomp';
+import { helpers } from 'brylters';
+
+import { readTemplate } from './template.js';
 
 const HOST = {
     name: 'vuython',
     bridge: 'vuython/bridge',
-    runtime: { withNamespace: 'withNamespace', pyError: 'pyError' },
+    // `readAttr` and `writeAttr`, Python's names the template's dots are
+    // written as calls of (`templateDots`).
+    runtime: { withNamespace: 'withNamespace', pyError: 'pyError', readAttr: '_vy_read_attr', writeAttr: '_vy_write_attr' },
     reserved: { words: [], said: '' },
     instead: {
         json: '`from_json(text)` reads JSON and `to_json(value)` writes it, which `__js__ = {"brylters": ["from_json", "to_json"]}` imports from Brylters',
@@ -29,8 +34,18 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 // The helpers the template's functions call, imported once.
 const HELPERS = [
     'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens',
+    'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
     'from vue import is_ref as _vy_is_ref, _unview as _vy_unview'
 ].join('\n');
+
+// Brylters' filters, `{{ date(day) }}`, each under its name in every module, as
+// Svelthon publishes them, but for a name the script binds or imports, which
+// wins as a module's own name wins over a builtin.
+const FILTERS = Object.keys(helpers);
+
+// Vue's own directives of a template's structure and of how its text is read,
+// which a template of Python writes as Jinja does.
+const STRUCTURE = { 'v-for': '{% for %}', 'v-if': '{% if %}', 'v-else-if': '{% elif %}', 'v-else': '{% else %}', 'v-pre': '{% raw %}' };
 
 // What Vue does with a prop's type beyond checking it, which only these
 // change: a boolean cast from its absence, a function default taken as it is.
@@ -325,7 +340,9 @@ function templateFunctions(template, script, source) {
                     ? `${head}\n${indent(`return ${wrap}(\n${code}\n)`)}`
                     : `${head} return ${wrap}(${code})`;
 
-        functions.push({ text: rewritten(def, [...params, '_vy_value'], line), line });
+        // The dots the author wrote find a key as well as an attribute, as
+        // Svelthon's do, before the setup's own names are written in.
+        functions.push({ text: rewritten(templateDots(HOST, def), [...params, '_vy_value'], line), line });
         if (kind === 'model') return `vuython.${name}(${scope.join(', ')}).value`;
         return kind === 'handler' && scope.length ? `($event) => vuython.${name}($event, ${scope.join(', ')})` : kind === 'handler' ? `vuython.${name}` : `vuython.${name}(${scope.join(', ')})`;
     };
@@ -483,30 +500,136 @@ function templateFunctions(template, script, source) {
 }
 
 // The names a slot's parameters or a loop's item bind: `props`, those of `{
-// item, index: at, size = 1 }`, or of `[kind, label]`.
+// item, index: at, size = 1 }`, or of `[[a, b], c]` and `[first, ...rest]`.
 const patternNames = (text) =>
-    /^\s*[{[]/.test(text)
+    /^\s*\[/.test(text)
         ? text
-              .replace(/^\s*[{[]|[}\]]\s*$/g, '')
+              .replace(/[[\]]|\.\.\./g, '')
               .split(',')
-              .map((one) => one.split('=')[0].split(':').pop().trim())
+              .map((one) => one.trim())
               .filter(Boolean)
-        : [text.trim()];
+        : /^\s*\{/.test(text)
+          ? text
+                .replace(/^\s*\{|\}\s*$/g, '')
+                .split(',')
+                .map((one) => one.split('=')[0].split(':').pop().trim())
+                .filter(Boolean)
+          : [text.trim()];
 
 const indent = (text, by = '    ') => text.split('\n').map((line) => (line ? by + line : line)).join('\n');
 
 // The SFC of JavaScript a Python one becomes, and the Python module of its
 // setup; null for a component whose script is not Python.
+// Brylters' filters a component's module imports: those whose name its script
+// leaves free.
+const filterImports = (script) => {
+    const free = FILTERS.filter((one) => !script.bindings.has(one) && !script.imported.has(one));
+
+    return free.length ? `from _brylters import ${free.join(', ')}` : '';
+};
+
+// A value of Vue's attribute holding Python, between the quotes its text
+// leaves free.
+const attribute = (name, code) =>
+    !code.includes('"') ? `${name}="${code}"` : !code.includes("'") ? `${name}='${code}'` : `${name}="${code.replace(/"/g, '&quot;')}"`;
+
+// The text of a template made a Python string.
+const pyString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
+
+// The key a loop's first element is given, `<li :key="id(x)">`, which Vue
+// takes on the `<template>` that loops.
+function hoistKey(body) {
+    const start = body.search(/\S/);
+
+    if (start < 0 || body[start] !== '<') return { key: null, rest: body };
+
+    let at = start + 1;
+
+    while (at < body.length && body[at] !== '>') at = body[at] === '"' || body[at] === "'" ? body.indexOf(body[at], at + 1) + 1 || body.length : at + 1;
+
+    const head = body.slice(start, at);
+    const found = head.match(/\s(?::|v-bind:)key=(?:"([^"]*)"|'([^']*)')/);
+
+    if (!found) return { key: null, rest: body };
+    return { key: (found[1] ?? found[2]).replace(/&quot;/g, '"'), rest: body.slice(0, start) + head.replace(found[0], '') + body.slice(at) };
+}
+
+// What a template of Python says, written in Vue's: a loop and a condition on
+// a `<template>` of their own, a value shown in an attribute the attribute's
+// value, Python's text of each piece joined.
+const vueSyntax = (nodes) =>
+    nodes
+        .map((node) => {
+            if (node.kind === 'text') return node.text;
+            if (node.kind === 'print') return `{{ ${node.code} }}`;
+            // `{% raw %}`: its `{{` shown as text.
+            if (node.kind === 'raw') return node.text.replace(/\{\{/g, "{{ '{{' }}");
+            if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text(${one.code})` : pyString(one.text))).join(' + '));
+            if (node.kind === 'for') {
+                const { key, rest } = hoistKey(vueSyntax(node.children));
+                const loop = `<template ${attribute('v-for', `${node.target} in ${node.iter}`)}${key === null ? '' : ` ${attribute(':key', key)}`}>${rest}</template>`;
+
+                // Jinja's `{% else %}` of a loop, shown when it walks nothing.
+                return node.empty ? `${loop}<template ${attribute('v-if', `not _vy_each(${node.iter})`)}>${vueSyntax(node.empty)}</template>` : loop;
+            }
+            return node.branches
+                .map((branch, n) => `<template ${n === 0 ? attribute('v-if', branch.test) : branch.test === null ? 'v-else' : attribute('v-else-if', branch.test)}>${vueSyntax(branch.children)}</template>`)
+                .join('');
+        })
+        .join('');
+
+// The SFC of a Python component, its template written as one of Vue's, on the
+// same lines, or null for a component whose script is not Python or which has
+// no template: the language is said once, on the script, and the template
+// follows it. Found here, outside the script and the style, whose text may hold
+// the word, and to the `</template>` that closes it past those of its slots,
+// before Vue's parser reads its Python as JavaScript.
+function withVueTemplate(text, source) {
+    const blocks = [...text.matchAll(/<(script|style)\b([^>]*)>[\s\S]*?<\/\1\s*>/g)];
+
+    if (!blocks.some((one) => one[1] === 'script' && /\bsetup\b/.test(one[2]) && /\blang=(["'])py\1/.test(one[2]))) return null;
+
+    const outside = (at) => blocks.every((one) => at < one.index || at >= one.index + one[0].length);
+    const open = [...text.matchAll(/<template\b[^>]*>/g)].find((one) => outside(one.index));
+
+    if (!open) return null;
+
+    const start = open.index + open[0].length;
+    const line = text.slice(0, start).split('\n').length;
+
+    if (/\blang=/.test(open[0])) throw new Error(`vuython — the template of a Python component is Python, as its script says: it takes no lang (${source}:${line})`);
+    const tags = /<template\b[^>]*>|<\/template\s*>/g;
+    let depth = 1;
+    let end = -1;
+
+    tags.lastIndex = start;
+    for (let found = tags.exec(text); found && end < 0; found = tags.exec(text)) {
+        if (found[0][1] === '/') depth -= 1;
+        else if (!found[0].endsWith('/>')) depth += 1;
+        if (depth === 0) end = found.index;
+    }
+    if (end < 0) throw new Error(`vuython — <template> is never closed (${source}:${line})`);
+
+    const { nodes, attributes } = readTemplate(text.slice(start, end), { name: 'vuython', source, line });
+
+    for (const one of attributes) {
+        if (STRUCTURE[one.name]) throw new Error(`vuython — a template of Python writes ${one.name} as Jinja does, ${STRUCTURE[one.name]} (${source})`);
+    }
+    return text.slice(0, start) + vueSyntax(nodes) + text.slice(end);
+}
+
 export function vueOf(text, source) {
     // Its expressions are Python's, which Vue's parser would read as JavaScript.
     // An empty `<script setup lang="py">` kept: its template is Python's still.
-    const { descriptor, errors } = parseSfc(text, { filename: source, ignoreEmpty: false, templateParseOptions: { prefixIdentifiers: false } });
+    const options = { filename: source, ignoreEmpty: false, templateParseOptions: { prefixIdentifiers: false } };
+    const written = withVueTemplate(text, source);
+    const { descriptor, errors } = parseSfc(written ?? text, options);
 
     if (errors.length) throw errors[0];
+    if (descriptor.scriptSetup?.lang !== 'py') return null;
+    text = written ?? text;
 
     const setup = descriptor.scriptSetup;
-
-    if (!setup || !['py', 'python'].includes(setup.lang)) return null;
 
     const script = scriptParts(setup.content, source, setup.loc.start.line);
     const template = descriptor.template ? templateFunctions(descriptor.template, script, source) : { text: '', functions: [], used: new Set(), directives: new Set(), constants: [] };
@@ -551,7 +674,7 @@ export function vueOf(text, source) {
     for (const one of [...template.functions].sort((a, b) => a.line - b.line)) put(Math.max(lines.length + 1, one.line), indent(one.text), one.line);
     put(
         lines.length + 1,
-        [`    return {${returned.map(([key, value]) => `${JSON.stringify(key)}: ${value}`).join(', ')}}`, ...template.constants, ...declarations, ...script.imports, HELPERS, ''].join('\n'),
+        [`    return {${returned.map(([key, value]) => `${JSON.stringify(key)}: ${value}`).join(', ')}}`, ...template.constants, ...declarations, ...script.imports, HELPERS, filterImports(script), ''].join('\n'),
         setup.loc.start.line
     );
 

@@ -13,9 +13,9 @@ def add():
 <template>
   <button class="up" @click="count += 1">{{ count }} × 2 = {{ doubled }}</button>
   <button class="add" @click="add">add</button>
-  <p v-if="count > 2">big</p>
-  <p v-else>small</p>
+  {% if count > 2 %}<p>big</p>
+  {% else %}<p>small</p>{% endif %}
   <ul>
-    <li v-for="(item, index) in items" :key="item" :class="{'first': index == 0}">{{ index }}: {{ item.upper() }}</li>
+    {% for index, item in enumerate(items) %}<li :key="item" :class="{'first': index == 0}">{{ index }}: {{ item.upper() }}</li>{% endfor %}
   </ul>
 </template>

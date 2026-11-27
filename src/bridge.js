@@ -3,7 +3,8 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, scheduleAsync, track, trackAlone, unsubscribe, NONE } from 'bryntime';
+import { lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackAlone, unsubscribe, writeAttr, NONE } from 'bryntime';
+import { host as brylters, helpers } from 'brylters';
 
 export { withNamespace, pyError, jsCall } from 'bryntime';
 
@@ -221,11 +222,22 @@ const api = {
 // Python writes better itself, `reactive()`.
 registerModule('_vue', api);
 
+// What `{{ }}` shows of a value: Python's text, nothing for None.
+const text = (value) => (value === NONE || value === undefined || value === null ? '' : typeof value === 'string' ? value : pyStr(value));
+
+// Brylters' filters, `{{ slugify(title) }}`, starting from the text the
+// template shows of a value, as every filter of a template does.
+brylters.str = text;
+registerModule('_brylters', helpers);
+
 // The template's own: a ref read as its value, what `{{ }}` shows, a value
-// as the page's attributes take it, Python's truth, and what `v-for` walks.
+// as the page's attributes take it, Python's truth, what a loop walks, and
+// the dot that finds a key as well as an attribute.
 registerModule('_vuython', {
     unref: (value) => Vue.unref(value),
-    text: (value) => (value === NONE || value === undefined || value === null ? '' : typeof value === 'string' ? value : pyStr(value)),
+    text,
+    read_attr: readAttr,
+    write_attr: writeAttr,
     plain: (value) => (value === NONE ? undefined : plainData(value)),
     truth: (value) => $B.$bool(value),
     each: (value) => (Array.isArray(value) ? value : _b_.list.$factory(value)),

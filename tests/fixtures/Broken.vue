@@ -19,7 +19,7 @@ watch_effect(check)
 <template>
   <p>{{ count }}</p>
   <button class="boom" @click="boom">boom</button>
-  <p v-if="count > 0">{{ count.missing }}</p>
+  {% if count > 0 %}<p>{{ count.missing }}</p>{% endif %}
   <button class="one" @click="count = 1">one</button>
   <button class="two" @click="count = 2">two</button>
 </template>

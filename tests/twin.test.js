@@ -15,9 +15,11 @@ import DeclaredJs from './fixtures/DeclaredJs.vue';
 import Effects from './fixtures/Effects.vue';
 import EffectsJs from './fixtures/EffectsJs.vue';
 import Forms from './fixtures/Forms.vue';
-import FormsJs from './fixtures/FormsJs.vue';
 import Picker from './fixtures/Picker.vue';
 import PickerJs from './fixtures/PickerJs.vue';
+import FormsJs from './fixtures/FormsJs.vue';
+import Shelf from './fixtures/Shelf.vue';
+import ShelfJs from './fixtures/ShelfJs.vue';
 import Slots from './fixtures/Slots.vue';
 import SlotsJs from './fixtures/SlotsJs.vue';
 import Todos from './fixtures/Todos.vue';
@@ -80,7 +82,8 @@ describe('a component in Python', () => {
         ['computed: the list or the dict it hands back changed in place, by a v-model or a handler', Todos, TodosJs],
         ['declarations: props typed, defaulted, validated, cast from their absence; define_model, two of them; define_expose, read by the parent', Declared, DeclaredJs],
         ['the rest of the API: use_id, use_template_ref, custom_ref, to_value, on_watcher_cleanup, directives of the script, a ref a function of its own made', Api, ApiJs],
-        ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs]
+        ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs],
+        ['the template: filters called as Python calls them, a dot that finds a key read and written, a loop filtered and its else, elif, a value in an attribute, a comment on two lines, raw', Shelf, ShelfJs]
     ])('renders as its JavaScript twin: %s', async (_, python, javascript) => {
         const got = await pages(python);
 
