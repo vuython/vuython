@@ -539,10 +539,16 @@ const attribute = (name, code) =>
 const pyString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
 
 // The key a loop's first element is given, `<li :key="id(x)">`, which Vue
-// takes on the `<template>` that loops.
+// takes on the `<template>` that loops; the comments before it passed.
 function hoistKey(body) {
-    const start = body.search(/\S/);
+    let start = body.search(/\S/);
 
+    while (start >= 0 && body.startsWith('<!--', start)) {
+        const close = body.indexOf('-->', start + 4);
+        const next = close < 0 ? -1 : body.slice(close + 3).search(/\S/);
+
+        start = next < 0 ? -1 : close + 3 + next;
+    }
     if (start < 0 || body[start] !== '<') return { key: null, rest: body };
 
     let at = start + 1;

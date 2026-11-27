@@ -65,6 +65,12 @@ describe('a template of Python', () => {
         expect(vue).toContain('v-if=');
     });
 
+    it("takes a loop's key past the comments before its element", () => {
+        const { vue } = vueOf(component('{% for x in xs %}\n<!-- a row --><!-- its key --><li :key="x">{{ x }}</li>{% endfor %}'), 'Shelf.vue');
+
+        expect(vue).toMatch(/<template v-for="[^"]*" :key="[^"]*">\n<!-- a row --><!-- its key --><li>/);
+    });
+
     it('keeps each line of the .vue, a comment and a tag on two lines included', () => {
         const { python } = vueOf(component('{# one\n   two #}\n{% if xs %}<p>{{ xs[0] }}</p>{% endif %}'), 'Shelf.vue');
 
