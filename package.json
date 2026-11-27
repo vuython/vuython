@@ -1,15 +1,15 @@
 {
     "name": "vuython",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "Vue components in Python",
     "author": "Florent Gallaire <fgallaire@gmail.com>",
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/svelthon/vuython.git"
+        "url": "git+https://github.com/vuython/vuython.git"
     },
     "bugs": {
-        "url": "https://github.com/svelthon/vuython/issues"
+        "url": "https://github.com/vuython/vuython/issues"
     },
     "keywords": [
         "python",

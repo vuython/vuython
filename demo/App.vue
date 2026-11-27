@@ -112,7 +112,7 @@ search = ref("")
   </main>
 
   <footer>
-    <a href="https://github.com/svelthon/vuython">Vuython</a> runs on
+    <a href="https://github.com/vuython/vuython">Vuython</a> runs on
     <a href="https://www.npmjs.com/package/bryntime">Bryntime</a>,
     <a href="https://www.npmjs.com/package/brycomp">Brycomp</a> and
     <a href="https://www.npmjs.com/package/brylters">Brylters</a>.
