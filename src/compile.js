@@ -300,6 +300,7 @@ function templateFunctions(template, script, source) {
     const used = new Set();
     const directives = new Set();
     const constants = [];
+    const reads = new Set();
     const props = new Set((script.macros.props ?? []).map((one) => one.name));
     const start = template.loc.start.offset;
     let count = 0;
@@ -387,6 +388,7 @@ function templateFunctions(template, script, source) {
                 if (store && (script.refs.has(node.id) || !script.bindings.has(node.id))) fixes.push({ from: end(node), to: end(node), text: '.value' });
                 else if (store) nonlocal.add(node.id);
                 else fixes.push({ from: begin(node), to: end(node), text: `_vy_unref(${node.id})` });
+                if (!store && script.bindings.has(node.id)) reads.add(node.id);
             } else if (props.has(node.id) && !store) {
                 fixes.push({ from: begin(node), to: end(node), text: `_vy_props.${node.id}` });
             }
@@ -496,7 +498,7 @@ function templateFunctions(template, script, source) {
     };
 
     for (const child of template.ast.children) visit(child, []);
-    return { text: edited(template.content, edits), functions, used, directives, constants };
+    return { text: edited(template.content, edits), functions, used, directives, constants, reads };
 }
 
 // The names a slot's parameters or a loop's item bind: `props`, those of `{
@@ -632,7 +634,7 @@ export function vueOf(text, source) {
     const setup = descriptor.scriptSetup;
 
     const script = scriptParts(setup.content, source, setup.loc.start.line);
-    const template = descriptor.template ? templateFunctions(descriptor.template, script, source) : { text: '', functions: [], used: new Set(), directives: new Set(), constants: [] };
+    const template = descriptor.template ? templateFunctions(descriptor.template, script, source) : { text: '', functions: [], used: new Set(), directives: new Set(), constants: [], reads: new Set() };
     const { macros } = script;
     // What the setup hands back: the template's functions, the refs of its
     // elements, its directives, what a parent reaches.
@@ -672,6 +674,9 @@ export function vueOf(text, source) {
     put(setup.loc.start.line, `def __setup__(_vy_props, _vy_emit, _vy_models):${first.trim() ? `\n${indent(first)}` : ''}`);
     for (const one of rest) put(lines.length + 1, indent(one));
     for (const one of [...template.functions].sort((a, b) => a.line - b.line)) put(Math.max(lines.length + 1, one.line), indent(one.text), one.line);
+    // A name of the script's that the template reads, left unset by the script
+    // (`absent`, as Svelthon has it): None, which renders empty.
+    for (const name of template.reads) put(lines.length + 1, `    try:\n        ${name}\n    except NameError:\n        ${name} = None`, setup.loc.start.line);
     put(
         lines.length + 1,
         [`    return {${returned.map(([key, value]) => `${JSON.stringify(key)}: ${value}`).join(', ')}}`, ...template.constants, ...declarations, ...script.imports, HELPERS, filterImports(script), ''].join('\n'),

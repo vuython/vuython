@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackAlone, unsubscribe, writeAttr, NONE } from 'bryntime';
+import { host as runtime, lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackAlone, unsubscribe, writeAttr, NONE } from 'bryntime';
 import { host as brylters, helpers } from 'brylters';
 
 export { withNamespace, pyError, jsCall } from 'bryntime';
@@ -104,6 +104,41 @@ function computed(fn) {
         }
     }));
 }
+
+// What Bryntime asks of a host, Svelte's `createSubscriber` in Vue's
+// reactivity (`host.subscriber`): calling what it hands back makes the reader
+// follow what `start` tells, `start` called at the first read; ended by what
+// it handed back when a tick finds that no reader read again since the one
+// before, as Svelte ends it once the last reader is gone. A class's name
+// changed, `Box.label = …`, and Brylters' clock, `{{ from_now(day) }}`, wake
+// their readers so.
+function subscriber(start) {
+    let stop = null;
+    let read = false;
+    let wake = () => {};
+    const signal = Vue.customRef((follow, trigger) => {
+        wake = trigger;
+        return { get: follow, set() {} };
+    });
+    const update = () => {
+        if (!read) {
+            stop?.();
+            stop = null;
+            return;
+        }
+        read = false;
+        wake();
+    };
+
+    return () => {
+        read = true;
+        signal.value;
+        stop ??= start(update) ?? (() => {});
+    };
+}
+
+runtime.name = 'vuython';
+runtime.subscriber = subscriber;
 
 // What a view of `vue.py` reads a container through: told of a change of the
 // container alone, nothing under it, as Svelthon follows a keyed row, so that

@@ -6,6 +6,8 @@ books = ref([
     {"title": "Hyperion", "year": 1989, "read": False},
 ])
 query = ref("")
+if len(books.value) > 5:
+    note = "a long shelf"
 
 
 def shout(text):
@@ -33,5 +35,9 @@ def add():
   {% for i, book in enumerate(books) %}<b>{{ i }}:{{ shout(book.title) }}</b>{% endfor %}
   {% if len(books) > 2 %}<p>many</p>{% elif books %}<p>some</p>{% else %}<p>none</p>{% endif %}
   <p>{% raw %}{{ not a value }}{% endraw %}</p>
+  <p class="note">[{{ note }}]</p>
+  <button @click="books[0].year -= 1; books[1].year += 10">older</button>
+  <button @click="books[0].title, books[1].title = books[1].title, books[0].title">swap</button>
+  <button @click="books[0].read = books[1].read = True">read</button>
   <button @click="add">add</button>
 </template>
