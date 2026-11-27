@@ -35,7 +35,7 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 const HELPERS = [
     'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens',
     'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
-    'from vue import is_ref as _vy_is_ref, _unview as _vy_unview'
+    'from vue import is_ref as _vy_is_ref, _unview as _vy_unview, _loops as _vy_loops'
 ].join('\n');
 
 // Brylters' filters, `{{ date(day) }}`, each under its name in every module, as
@@ -502,7 +502,7 @@ function templateFunctions(template, script, source) {
 }
 
 // The names a slot's parameters or a loop's item bind: `props`, those of `{
-// item, index: at, size = 1 }`, or of `[[a, b], c]` and `[first, ...rest]`.
+// item, index: at, size = 1 }`, or of `[[i, book], loop]` and `[first, ...rest]`.
 const patternNames = (text) =>
     /^\s*\[/.test(text)
         ? text
@@ -569,7 +569,8 @@ const vueSyntax = (nodes) =>
             if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text(${one.code})` : pyString(one.text))).join(' + '));
             if (node.kind === 'for') {
                 const { key, rest } = hoistKey(vueSyntax(node.children));
-                const loop = `<template ${attribute('v-for', `${node.target} in ${node.iter}`)}${key === null ? '' : ` ${attribute(':key', key)}`}>${rest}</template>`;
+                const each = node.loop ? `[${node.target}, loop] in _vy_loops(${node.iter})` : `${node.target} in ${node.iter}`;
+                const loop = `<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>${rest}</template>`;
 
                 // Jinja's `{% else %}` of a loop, shown when it walks nothing.
                 return node.empty ? `${loop}<template ${attribute('v-if', `not _vy_each(${node.iter})`)}>${vueSyntax(node.empty)}</template>` : loop;

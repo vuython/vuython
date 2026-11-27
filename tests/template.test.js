@@ -1,7 +1,9 @@
 // What a template of Python refuses, and on which line of the `.vue` it says so.
+import { createApp, nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 
 import { vueOf } from '../src/compile.js';
+import Unlooped from './fixtures/Unlooped.vue';
 
 const component = (template) => `<script setup lang="py">\nxs = [1]\n</script>\n\n<template>\n${template}\n</template>\n`;
 
@@ -18,6 +20,7 @@ describe('a template of Python', () => {
         ['{% endif %}', '{% endif %} closes no {% if %}'],
         ['{% else %}', '{% else %} follows an {% if %}, an {% elif %} or a {% for %}'],
         ['{% while xs %}', '{% while %} is no tag of a template'],
+        ['{% for x in xs recursive %}<b>{{ x }}</b>{% endfor %}', '{% for … recursive %} has no place here: a tree is a component that renders itself'],
         ['{%- if xs -%}<p>some</p>{% endif %}', '`{%-` and `-%}` trim spaces in Jinja'],
         ['<p>{{- xs[0] }}</p>', '`{{-` and `-}}` trim spaces in Jinja'],
         ['\n\n<p>{{ xs + }}</p>', /^vuython — SyntaxError: .+ \(Shelf\.vue:8\)$/],
@@ -31,6 +34,23 @@ describe('a template of Python', () => {
         expect(() => vueOf('<script setup lang="py">\nxs = [1]\nys = [\n</script>\n\n<template><p>{{ xs }}</p></template>\n', 'Shelf.vue')).toThrow(
             /^vuython — SyntaxError: .+ \(Shelf\.vue:3\)$/
         );
+    });
+
+    it.each([
+        ['changed', /NotImplementedError: loop\.changed\(\) remembers[^\n]*loop\.previtem/],
+        ['depth', /NotImplementedError: loop\.depth counts the levels of a recursive loop/]
+    ])("refuses Jinja's loop.%s when the loop reads it", async (asked, message) => {
+        const root = document.createElement('div');
+        const app = createApp(Unlooped);
+        const errors = [];
+
+        app.config.errorHandler = (error) => errors.push(String(error?.message ?? error));
+        app.mount(root);
+        root.querySelector(`button.${asked}`).click();
+        await nextTick();
+        app.unmount();
+
+        expect(errors.join('\n')).toMatch(message);
     });
 
     it("follows the script's language, with none of its own", () => {

@@ -155,3 +155,69 @@ def _view(value):
 def _unview(value):
     """The container a view follows, what a prop's type is checked on."""
     return value._target if isinstance(value, _Reactive) else value
+
+
+class _Loop:
+    """Jinja's `loop` in a `{% for %}`: where the loop stands in what it walks."""
+
+    def __init__(self, items, index0):
+        self._items = items
+        self.index0 = index0
+
+    @property
+    def index(self):
+        return self.index0 + 1
+
+    @property
+    def revindex(self):
+        return len(self._items) - self.index0
+
+    @property
+    def revindex0(self):
+        return len(self._items) - self.index0 - 1
+
+    @property
+    def first(self):
+        return self.index0 == 0
+
+    @property
+    def last(self):
+        return self.index0 == len(self._items) - 1
+
+    @property
+    def length(self):
+        return len(self._items)
+
+    @property
+    def previtem(self):
+        return self._items[self.index0 - 1] if self.index0 > 0 else None
+
+    @property
+    def nextitem(self):
+        return self._items[self.index0 + 1] if self.index0 + 1 < len(self._items) else None
+
+    def cycle(self, *values):
+        if not values:
+            raise TypeError("loop.cycle() takes the values it cycles through")
+        return values[self.index0 % len(values)]
+
+    @property
+    def depth(self):
+        raise NotImplementedError(
+            "loop.depth counts the levels of a recursive loop, which a template has not: "
+            "a component that renders itself takes its depth as a prop"
+        )
+
+    depth0 = depth
+
+    def changed(self, *values):
+        raise NotImplementedError(
+            "loop.changed() remembers its call before, which a template rendered again does not: "
+            "compare with loop.previtem, or group the items in the script, with computed()"
+        )
+
+
+def _loops(items):
+    """Each item a `{% for %}` walks beside its loop, for a body that reads it."""
+    items = list(items)
+    return [(item, _Loop(items, n)) for n, item in enumerate(items)]

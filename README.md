@@ -166,6 +166,7 @@ A prop is read in snake_case, `props.filter_key`, for Vue's `filterKey`.
 | `{{ value }}` | Python's text: `True`, `1.0`, `[1, 2]`; nothing for `None` |
 | `{% for item in items %}…{% endfor %}` | `v-for`; `{% for i, item in enumerate(items) %}` unpacks |
 | `{% for item in items if item.ok %}` | the items that pass |
+| `loop.index`, `loop.first`, `loop.last`, `loop.cycle("odd", "even")` | Jinja's `loop`, with its `index0`, `revindex`, `revindex0`, `length`, `previtem` and `nextitem` |
 | `{% for … %}…{% else %}…{% endfor %}` | the `else` shown when the loop walks nothing |
 | `{% if … %}…{% elif … %}…{% else %}…{% endif %}` | `v-if`, `v-else-if`, `v-else` |
 | `class="row {{ status }}"` | the attribute's text |
@@ -178,7 +179,9 @@ A prop is read in snake_case, `props.filter_key`, for Vue's `filterKey`.
 What the page does is Vue's: its events, `v-model`, `v-show`, `:key`, slots,
 `<Transition>`, `ref`. `v-for`, `v-if` and `v-pre` are written as above, and
 `{% set %}`, `{% include %}`, `{% extends %}` and the other tags that compose a
-page on a server are refused, with what to write instead.
+page on a server are refused, with what to write instead; so are a `recursive`
+loop and its `loop.depth`, a tree being a component that renders itself, and
+`loop.changed()`, which `loop.previtem` writes without remembering.
 
 A filter is a Python function, called: `{{ slugify(title) }}`. Every
 component has [Brylters](https://github.com/svelthon/brylters)'s, `date`,
@@ -218,8 +221,8 @@ a `.py` by the names its `__all__` declares, its top-level names otherwise.
 
 - **Speed.** On a page of a thousand rows, a keystroke takes about three times
   as long as with Vue in JavaScript, and removing a row about six times.
-- **Jinja's `loop`**: `enumerate` gives the index.
-- **`{% set %}`**: a name the template needs is a `computed` of the script.
+- **`{% set %}`**: refused for now, as Vue's template sets no name either; a
+  name the template needs is a `computed` of the script.
 
 ## Licence
 

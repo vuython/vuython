@@ -21,13 +21,14 @@ function add() {
 <template>
   <input class="query" v-model="query">
   <ul :class="'books ' + (books.length ? 'full' : 'empty')">
-    <li v-for="book in shown" :key="book.title" :class="'book ' + (book.read ? 'read' : 'unread')">
-      {{ slugify(book.title) }} ({{ book.year }})
+    <li v-for="(book, i) in shown" :key="book.title" :class="'book ' + (book.read ? 'read' : 'unread')">
+      {{ i + 1 }}/{{ shown.length }} {{ slugify(book.title) }} ({{ book.year }})
       <input type="checkbox" v-model="book.read">
     </li>
     <li v-if="!shown.length" class="none">No book.</li>
   </ul>
   <b v-for="(book, i) in books">{{ i }}:{{ shout(book.title) }}</b>
+  <ol><li v-for="(book, i) in books" :class="(i % 2 ? 'even' : 'odd') + ' ' + (i === 0 ? 'first' : '') + ' ' + (i === books.length - 1 ? 'last' : '')">{{ i }}={{ i }} {{ books.length - i }} {{ books.length - i - 1 }} {{ i > 0 ? books[i - 1].title : '-' }} {{ i < books.length - 1 ? books[i + 1].title : '-' }}<i v-for="(part, j) in book.title.split('o')">{{ j + 1 }}</i></li></ol>
   <p v-if="books.length > 2">many</p><p v-else-if="books.length">some</p><p v-else>none</p>
   <p v-pre>{{ not a value }}</p>
   <p class="note">[{{ note }}]</p>

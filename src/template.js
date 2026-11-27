@@ -136,6 +136,8 @@ export function readTemplate(text, { name = 'template', source = '', line: first
             const [cut] = topLevel(rest, ' in ');
 
             if (cut === undefined) fail('a loop is written `{% for name in values %}`', at);
+            // Jinja's loop that calls itself on an item's children.
+            if (/\srecursive$/.test(rest) && !/\sif\s+recursive$/.test(rest)) fail('{% for … recursive %} has no place here: a tree is a component that renders itself, `<TreeItem>` in TreeItem.vue', at);
 
             // Jinja's filter of a loop, `{% for x in xs if x.ok %}`: an `if`
             // with no `else` after it, the values that pass it.
@@ -147,7 +149,7 @@ export function readTemplate(text, { name = 'template', source = '', line: first
                 iter = `[(${names}) for ${names} in ${iter.slice(0, test)} if ${iter.slice(test + 4)}]`;
             }
 
-            const node = { kind: 'for', target: loopTarget(names), iter, children: [], empty: null, at, lines };
+            const node = { kind: 'for', target: loopTarget(names), iter, children: [], empty: null, at, lines, bodyAt: end };
 
             into().push(node);
             stack.push(node);
@@ -166,6 +168,8 @@ export function readTemplate(text, { name = 'template', source = '', line: first
         } else if (word === 'endfor' || word === 'endif') {
             if (top.kind !== word.slice(3)) fail(`{% ${word} %} closes no {% ${word.slice(3)} %}`, at);
             top.endLines = lines;
+            // Jinja's `loop`, beside each item of a loop whose body reads it.
+            if (word === 'endfor') top.loop = /\bloop\b/.test(text.slice(top.bodyAt, at));
             stack.pop();
         } else {
             fail(`{% ${word} %} is no tag of a template: {% for %}, {% if %}, {% elif %}, {% else %} and {% raw %} are`, at);

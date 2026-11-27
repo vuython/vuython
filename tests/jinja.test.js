@@ -1,0 +1,99 @@
+// The template of Python against Jinja itself: each of its forms, a section of
+// Jinja.vue, shown as Jinja2 3.1.6 renders the same template with the same
+// values, on CPython 3.14 with autoescape on as Flask has it; at first, then
+// after the list it walks grows.
+import { createApp, nextTick } from 'vue';
+import { expect, it } from 'vitest';
+
+import Jinja from './fixtures/Jinja.vue';
+
+const JINJA = {
+    first: {
+        s1: '<ul><li :key="book.id">Dune (1965)</li><li :key="book.id">Hyperion (1989)</li><li :key="book.id">Ubik (1969)</li></ul>',
+        s2: '<b>0:Dune</b><b>1:Hyperion</b><b>2:Ubik</b>',
+        s3: '<i>ann=3</i><i>bob=5</i>',
+        s4: '<b>Dune</b><b>Ubik</b>',
+        s5: '<p>none</p>|<b>1</b><b>2</b><b>3</b>',
+        s6: '<p>no recent book</p>',
+        s7: '<p><i>1/2 sf</i><i>2/2 classic</i> 1</p><p> 2</p><p><i>1/1 sf</i> 3</p>',
+        s8: '<p class="odd">1 0 3 2 True False 3 - Hyperion</p><p class="even">2 1 2 1 False False 3 Dune Ubik</p><p class="odd">3 2 1 0 False True 3 Hyperion -</p>',
+        s9: '<i>1/2 False</i><i>2/2 True</i>',
+        s10: '<b>old</b><b>new</b><b>mid</b>',
+        s11: '<i>1</i><i>2</i><i>3</i><i>empty</i>',
+        s12: '<i>1</i><i>2</i><i>3</i>',
+        s13: '{{ book.title }} {% if x %}',
+        s14: '<i>a</i><i>b</i><i>c</i><b>0</b><b>1</b><b>2</b>',
+        s15: '<i>ann</i><i>bob</i>',
+        s16: '<i>12a</i><i>34b</i>',
+        s17: '<p>1.0 True [1, 2] {&#39;a&#39;: 1} &lt;b&gt;bold&lt;/b&gt; x True</p>',
+        s18: '<a href="/books/1" class="b1 first">Dune</a><a href="/books/2" class="b2 ">Hyperion</a><a href="/books/3" class="b3 ">Ubik</a>',
+        s19: '<b>first</b><b>2</b><b>last</b>'
+    },
+    added: {
+        s1: '<ul><li :key="book.id">Dune (1965)</li><li :key="book.id">Hyperion (1989)</li><li :key="book.id">Ubik (1969)</li><li :key="book.id">Solaris (1961)</li></ul>',
+        s2: '<b>0:Dune</b><b>1:Hyperion</b><b>2:Ubik</b><b>3:Solaris</b>',
+        s3: '<i>ann=3</i><i>bob=5</i>',
+        s4: '<b>Dune</b><b>Ubik</b><b>Solaris</b>',
+        s5: '<p>none</p>|<b>1</b><b>2</b><b>3</b><b>4</b>',
+        s6: '<p>no recent book</p>',
+        s7: '<p><i>1/2 sf</i><i>2/2 classic</i> 1</p><p> 2</p><p><i>1/1 sf</i> 3</p><p><i>1/1 sf</i> 4</p>',
+        s8: '<p class="odd">1 0 4 3 True False 4 - Hyperion</p><p class="even">2 1 3 2 False False 4 Dune Ubik</p><p class="odd">3 2 2 1 False False 4 Hyperion Solaris</p><p class="even">4 3 1 0 False True 4 Ubik -</p>',
+        s9: '<i>1/3 False</i><i>2/3 False</i><i>3/3 True</i>',
+        s10: '<b>old</b><b>new</b><b>mid</b><b>old</b>',
+        s11: '<i>1</i><i>2</i><i>3</i><i>4</i><i>empty</i>',
+        s12: '<i>1</i><i>2</i><i>3</i><i>4</i>',
+        s13: '{{ book.title }} {% if x %}',
+        s14: '<i>a</i><i>b</i><i>c</i><b>0</b><b>1</b><b>2</b>',
+        s15: '<i>ann</i><i>bob</i>',
+        s16: '<i>12a</i><i>34b</i>',
+        s17: '<p>1.0 True [1, 2] {&#39;a&#39;: 1} &lt;b&gt;bold&lt;/b&gt; x True</p>',
+        s18: '<a href="/books/1" class="b1 first">Dune</a><a href="/books/2" class="b2 ">Hyperion</a><a href="/books/3" class="b3 ">Ubik</a><a href="/books/4" class="b4 ">Solaris</a>',
+        s19: '<b>first</b><b>2</b><b>3</b><b>last</b>'
+    }
+};
+
+// A section's HTML read back by the page's parser: Vue's comments and empty
+// anchors left out, the attributes Vue takes for itself, `:key`, and a class
+// as the names it holds, which Vue writes without Jinja's spaces around them.
+function html(node) {
+    const copy = node.cloneNode(true);
+    const walker = document.createTreeWalker(copy, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT);
+    const gone = [];
+
+    for (let one = walker.nextNode(); one; one = walker.nextNode()) if (one.nodeType === Node.COMMENT_NODE || one.data === '') gone.push(one);
+    for (const one of gone) one.remove();
+    for (const one of copy.querySelectorAll('*')) {
+        for (const name of one.getAttributeNames()) if (name.startsWith(':')) one.removeAttribute(name);
+        if (one.hasAttribute('class')) one.setAttribute('class', [...one.classList].join(' '));
+    }
+    copy.normalize();
+    return copy.innerHTML;
+}
+
+const jinja = (text) => {
+    const section = document.createElement('section');
+
+    section.innerHTML = text;
+    return html(section);
+};
+
+const sections = (root) => Object.fromEntries([...root.querySelectorAll('section')].map((one) => [one.id, html(one)]));
+const expected = (state) => Object.fromEntries(Object.entries(JINJA[state]).map(([id, text]) => [id, jinja(text)]));
+
+it("renders each of Jinja's forms as Jinja does", async () => {
+    const root = document.createElement('div');
+    const app = createApp(Jinja);
+    const errors = [];
+
+    app.config.errorHandler = (error) => errors.push(String(error?.message ?? error));
+    app.mount(root);
+    await nextTick();
+    expect(errors).toEqual([]);
+    expect(sections(root)).toEqual(expected('first'));
+
+    root.querySelector('button').click();
+    await nextTick();
+    expect(errors).toEqual([]);
+    expect(sections(root)).toEqual(expected('added'));
+    app.unmount();
+});
