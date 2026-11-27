@@ -88,6 +88,15 @@ describe('a template of Python', () => {
         expect(python).toContain(`print(event, f'{_vy_read_attr(event, "type")} $emit')`);
     });
 
+    it("reads a setup's ref past a comprehension's or a lambda's own name of it", () => {
+        const { python } = vueOf(
+            '<script setup lang="py">\nfrom vue import ref\namount = ref(3)\n</script>\n\n<template><p>{{ amount + sum([amount for amount in [1, 2]]) + (lambda *amount: len(amount))(amount) }}</p></template>\n',
+            'A.vue'
+        );
+
+        expect(python).toContain('_vy_unref(amount) + sum([amount for amount in [1, 2]]) + (lambda *amount: len(amount))(_vy_unref(amount))');
+    });
+
     it('keeps each line of the .vue, a comment and a tag on two lines included', () => {
         const { python } = vueOf(component('{# one\n   two #}\n{% if xs %}<p>{{ xs[0] }}</p>{% endif %}'), 'Shelf.vue');
 

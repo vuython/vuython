@@ -371,13 +371,35 @@ function templateFunctions(template, script, source) {
         const fixes = [];
         const nonlocal = new Set();
 
-        walk(tree.body[0].body, (node) => {
-            if (is(node, 'comprehension')) walk(node.target, (one) => is(one, 'Name') && own.add(one.id));
-            if (is(node, 'Lambda')) for (const arg of node.args.args) own.add(arg.arg);
-            if (is(node, 'NamedExpr')) own.add(node.target.id);
-        });
-        walk(tree.body[0].body, (node) => {
-            if (!is(node, 'Name') || own.has(node.id)) return;
+        // A walrus binds in the function; a comprehension's targets and a
+        // lambda's parameters are their own, the same names outside them the
+        // setup's still: `amount + sum(amount for amount in xs)`.
+        walk(tree.body[0].body, (node) => is(node, 'NamedExpr') && own.add(node.target.id));
+
+        const visit = (node, shadowed) => {
+            if (Array.isArray(node)) return node.forEach((one) => visit(one, shadowed));
+            if (!node || typeof node !== 'object' || !isNode(node)) return;
+            if (is(node, 'Lambda')) {
+                const { posonlyargs, args, kwonlyargs, vararg, kwarg, defaults, kw_defaults } = node.args;
+                const params = [...posonlyargs, ...args, ...kwonlyargs, vararg, kwarg].filter(Boolean).map((one) => one.arg);
+
+                visit([...defaults, ...kw_defaults], shadowed);
+                return visit(node.body, new Set([...shadowed, ...params]));
+            }
+            if (is(node, 'ListComp', 'SetComp', 'DictComp', 'GeneratorExp')) {
+                const inner = new Set(shadowed);
+
+                walk(node.generators.map((one) => one.target), (one) => is(one, 'Name') && inner.add(one.id));
+                node.generators.forEach((one, at) => visit([at === 0 ? null : one.iter, one.target, one.ifs], inner));
+                visit(node.generators[0].iter, shadowed);
+                return visit([node.elt, node.key, node.value], inner);
+            }
+            if (is(node, 'Name')) return named(node, shadowed);
+            for (const key of Object.keys(node)) if (key !== 'ctx') visit(node[key], shadowed);
+        };
+
+        const named = (node, shadowed) => {
+            if (own.has(node.id) || shadowed.has(node.id)) return;
 
             const store = is(node.ctx, 'Store');
 
@@ -392,7 +414,9 @@ function templateFunctions(template, script, source) {
             } else if (props.has(node.id) && !store) {
                 fixes.push({ from: begin(node), to: end(node), text: `_vy_props.${node.id}` });
             }
-        });
+        };
+
+        visit(tree.body[0].body, new Set());
 
         const text = maybeRefs(edited(def, fixes), nonlocal, line);
         const names = `nonlocal ${[...nonlocal].join(', ')}\n`;
