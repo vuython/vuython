@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
+from vue import ref, computed, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
 import Titled
 
 state = reactive({"count": 0, "items": [1, 2]})
@@ -16,6 +16,18 @@ flags = [
     to_raw(state) is to_raw(frozen), reactive(holder.value) is holder.value,
     ref(name) is name,
 ]
+base = ref(2)
+
+
+def halve(value):
+    base.value = value // 2
+
+
+double = computed({"get": lambda: base.value * 2, "set": halve})
+
+
+def set_double():
+    double.value = 10
 
 
 def bump():
@@ -61,4 +73,6 @@ def write_frozen():
   <button @click="top">top</button>
   <button @click="via_ref">via ref</button>
   <button @click="write_frozen">write frozen</button>
+  <p class="computed">{{ base }}/{{ double }}</p>
+  <button @click="set_double">set double</button>
 </template>

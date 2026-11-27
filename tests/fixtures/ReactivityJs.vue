@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
+import { ref, computed, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
 import TitledJs from './TitledJs.vue'
 
 const state = reactive({ count: 0, items: [1, 2] })
@@ -16,6 +16,17 @@ const flags = [
   toRaw(state) === toRaw(frozen), reactive(holder.value) === holder.value,
   ref(name) === name
 ]
+const base = ref(2)
+const double = computed({
+  get: () => base.value * 2,
+  set: (value) => {
+    base.value = Math.floor(value / 2)
+  }
+})
+
+function setDouble() {
+  double.value = 10
+}
 
 function bump() {
   state.count += 1
@@ -61,4 +72,6 @@ function writeFrozen() {
   <button @click="top">top</button>
   <button @click="viaRef">via ref</button>
   <button @click="writeFrozen">write frozen</button>
+  <p class="computed">{{ base }}/{{ double }}</p>
+  <button @click="setDouble">set double</button>
 </template>
