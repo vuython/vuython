@@ -11,6 +11,8 @@ scores = {"ann": 3, "bob": 5}
 pairs = [((1, 2), "a"), ((3, 4), "b")]
 word = "abc"
 markup = "<b>bold</b>"
+rows = iter(["pear"])
+fruits = iter(["pear"])
 </script>
 
 <template>
@@ -33,5 +35,7 @@ markup = "<b>bold</b>"
 <section id="s17"><p>{{ 1.0 }} {{ True }} {{ [1, 2] }} {{ {'a': 1} }} {{ markup }} {{ 'x' if 0 < 1 < 2 else 'y' }} {{ 'a' in word }}</p></section>
 <section id="s18">{% for book in books %}<a href="/books/{{ book.id }}" class="b{{ loop.index }} {{ 'first' if loop.first else '' }}">{{ book.title }}</a>{% endfor %}</section>
 <section id="s19">{% for book in books %}{% if loop.first %}<b>first</b>{% elif loop.last %}<b>last</b>{% else %}<b>{{ loop.index }}</b>{% endif %}{% endfor %}</section>
+<section id="s20">{% for row in rows %}<span>{{ row }}</span>{% else %}<em>empty</em>{% endfor %}</section>
+<section id="s21">{% for row in fruits %}<span>{{ loop.index }} {{ row }}</span>{% else %}<em>empty</em>{% endfor %}</section>
 <button @click="books.append({'id': 4, 'title': 'Solaris', 'year': 1961, 'tags': ['sf']})">add</button>
 </template>

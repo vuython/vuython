@@ -298,6 +298,18 @@ const text = (value) => (value === NONE || value === undefined || value === null
 brylters.str = text;
 registerModule('_brylters', helpers);
 
+// What a loop walks, a list; of an iterator, which hands its items once, the
+// same list at each read, as Bryntime's view of one is: the loop's `{% else %}`
+// and the next render find what the first read walked.
+const walked = new WeakMap();
+
+function each(value) {
+    if (Array.isArray(value)) return value;
+    if (!_b_.hasattr(value, '__next__')) return _b_.list.$factory(value);
+    if (!walked.has(value)) walked.set(value, _b_.list.$factory(value));
+    return walked.get(value);
+}
+
 // The template's own: a ref read as its value, what `{{ }}` shows, a value
 // as the page's attributes take it, Python's truth, what a loop walks, and
 // the dot that finds a key as well as an attribute.
@@ -308,7 +320,7 @@ registerModule('_vuython', {
     write_attr: writeAttr,
     plain: (value) => (value === NONE ? undefined : plainData(value)),
     truth: (value) => $B.$bool(value),
-    each: (value) => (Array.isArray(value) ? value : _b_.list.$factory(value)),
+    each,
     handle: (fn, event) => pyHandler(fn)(event),
     // What a `v-model` reads and writes, an expression of Python's: Vue
     // assigns its `.value`, `selected["r"] = value` run by `put`.

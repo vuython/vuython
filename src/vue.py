@@ -3,6 +3,7 @@ dict that Vue follows as it follows its own reactive objects."""
 
 # Brython's loop, which runs the coroutine an async callback hands back.
 from browser import aio, window  # noqa: F401
+from _vuython import each as _each
 from _vue import (
     _follow_alone,
     ref,
@@ -418,5 +419,5 @@ class _Loop:
 
 def _loops(items):
     """Each item a `{% for %}` walks beside its loop, for a body that reads it."""
-    items = list(items)
+    items = _each(items)
     return [(item, _Loop(items, n)) for n, item in enumerate(items)]
