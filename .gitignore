@@ -2,3 +2,4 @@ node_modules
 dist
 *.local
 examples/flask/static
+tests/vuejs/js
