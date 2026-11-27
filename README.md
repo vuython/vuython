@@ -128,6 +128,14 @@ js.fetch("/todos", {"method": "POST", "headers": {"Content-Type": "application/j
 The `{{ }}` of a `.vue` never meet Django's: Vite has compiled them before
 Django renders the page.
 
+## Demo
+
+[`demo/`](demo) is a page of Python components: a prop, a list changed in
+place, the dot that finds a key, Jinja's loop, a model, a shared module, a
+context, slots, the filters and an effect. It is online at
+<https://vuython.github.io/vuython/>, deployed from `main` once the tests pass.
+Locally, `npm run dev` serves it at `http://localhost:5195/demo/`.
+
 ## Script
 
 ```python

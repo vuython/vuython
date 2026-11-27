@@ -58,3 +58,35 @@ jobs:
       - name: Test
         working-directory: vuython
         run: npm test
+
+      # The demo, built from demo/ with paths relative to its page, so that it
+      # is served under the repository's name; / sends to /demo/. Only from
+      # main, and only once the tests pass.
+      - name: Build the demo
+        if: github.event_name != 'pull_request'
+        working-directory: vuython
+        run: |
+          npm run build
+          cp -r dist ../_site
+          printf '<!doctype html><meta http-equiv="refresh" content="0; url=demo/">' > ../_site/index.html
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
