@@ -32,12 +32,13 @@ const skipped = (value) => value !== null && typeof value === 'object' && Boolea
 // makes, a list. What Vue keeps raw as it is, the same object at each write.
 const python = (value) => (skipped(value) ? value : pyData(value));
 
-// The keywords a Python call handed, `watch(count, show, immediate=True)`.
+// The keywords a Python call handed, `watch(count, show, immediate=True)`,
+// those a `**options` handed too.
 function keywordsOf(args) {
     const last = args[args.length - 1];
-    const keywords = last !== null && typeof last === 'object' && last[$B.KW] ? last[$B.KW][0] : null;
 
-    return keywords === null ? [args, {}] : [args.slice(0, -1), Object.fromEntries(Object.entries(keywords))];
+    if (last === null || typeof last !== 'object' || !last[$B.KW]) return [args, {}];
+    return [args.slice(0, -1), Object.assign({}, ...last[$B.KW].map((one) => ($B.is_dict(one) ? Object.fromEntries(pyEntries(one)) : one)))];
 }
 
 // `ref(value)`: Vue's ref of a Python value, which Bryntime follows, so that a
@@ -178,9 +179,22 @@ function watchOptions(keywords, name) {
     return options;
 }
 
-// A source Vue watches: a ref as it is, a function of Python's called, a list
-// of them each.
-const source = (value) => (Array.isArray(value) ? value.map(source) : Vue.isRef(value) ? value : () => call(value));
+// The views of reactive() a watcher watches, each with what reads it
+// (`vue.py`'s `watch`): each change of what it read a change of the source, as
+// Vue watches a reactive object, and the view handed to the callback.
+const WATCHED = new WeakMap();
+
+// A source Vue watches: a ref as it is, a view by what reads it, a function of
+// Python's called, a list of them each.
+const source = (value) => {
+    if (Array.isArray(value)) return value.map(source);
+    if (Vue.isRef(value)) return value;
+
+    const reads = WATCHED.get(value);
+    let changes = 0;
+
+    return reads === undefined ? () => call(value) : () => (call(reads), (changes += 1));
+};
 
 // A hook of Vue's that runs a Python function, with nothing, as Vue runs it.
 const hook = (register, name) => (fn) => register(() => run(`${name}()`)(fn));
@@ -219,11 +233,17 @@ const api = {
     // `to_ref(props, "title")`, a prop's ref; `to_ref(lambda: …)`, a getter's.
     to_ref: (value, ...rest) => Vue.toRef(isPyCallable(value) && !Vue.isRef(value) && !rest.length ? () => call(value) : value, ...rest),
     // A watcher's callback handed the value, the one before and Vue's cleanup,
-    // as many of them as it takes.
+    // as many of them as it takes; of a view watched, the view itself.
     watch(...args) {
         const [[from, then], keywords] = keywordsOf(args);
+        const handed = (value, one) => (WATCHED.has(one) ? one : value);
+        const shown = (value) => (!Array.isArray(from) ? handed(value, from) : value.length ? from.map((one, at) => handed(value[at], one)) : value);
 
-        return Vue.watch(source(from), (now, before, cleanup) => pyHandler(then)(now, before ?? NONE, cleanup), watchOptions(keywords, 'watch'));
+        return Vue.watch(source(from), (now, before, cleanup) => pyHandler(then)(shown(now), before === undefined ? NONE : shown(before), cleanup), watchOptions(keywords, 'watch'));
+    },
+    _watched: (view, reads) => {
+        WATCHED.set(view, reads);
+        return view;
     },
     // An effect handed Vue's cleanup, if it takes it.
     watch_effect(...args) {

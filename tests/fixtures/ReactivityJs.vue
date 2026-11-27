@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
+import { ref, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
 import TitledJs from './TitledJs.vue'
 
 const state = reactive({ count: 0, items: [1, 2] })
@@ -37,6 +37,28 @@ watchEffect(() => {
   chosen.value.length
   seen.push('chosen')
 })
+const model = reactive({ count: 1, inner: { n: 0 } })
+const noticed = ref(0)
+const paired = ref(0)
+const alone = ref(0)
+
+watch(model, (now, before) => {
+  noticed.value += now === model && before === model ? 1 : 100
+})
+watch([model, base], (now) => {
+  paired.value += now[0] === model ? 1 : 100
+})
+watch(shallow, () => {
+  alone.value += 1
+})
+
+function modelCount() {
+  model.count += 1
+}
+
+function modelDeep() {
+  model.inner.n += 1
+}
 
 function setDouble() {
   double.value = 10
@@ -104,4 +126,7 @@ function writeFrozen() {
   <button @click="swap">swap</button>
   <button @click="touchOld">touch old</button>
   <button @click="count">count</button>
+  <p class="watched">{{ noticed }} {{ paired }} {{ alone }}</p>
+  <button @click="modelCount">model count</button>
+  <button @click="modelDeep">model deep</button>
 </template>

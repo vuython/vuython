@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, computed, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
+from vue import ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
 import Titled
 
 state = reactive({"count": 0, "items": [1, 2]})
@@ -43,6 +43,35 @@ def on_chosen():
 
 watch_effect(on_listed)
 watch_effect(on_chosen)
+model = reactive({"count": 1, "inner": {"n": 0}})
+noticed = ref(0)
+paired = ref(0)
+alone = ref(0)
+
+
+def notice(now, before):
+    noticed.value += 1 if now is model and before is model else 100
+
+
+def pair(now, before):
+    paired.value += 1 if now[0] is model else 100
+
+
+def notice_alone():
+    alone.value += 1
+
+
+watch(model, notice)
+watch([model, base], pair)
+watch(shallow, notice_alone)
+
+
+def model_count():
+    model["count"] += 1
+
+
+def model_deep():
+    model["inner"]["n"] += 1
 
 
 def set_double():
@@ -110,4 +139,7 @@ def write_frozen():
   <button @click="swap">swap</button>
   <button @click="touch_old">touch old</button>
   <button @click="count">count</button>
+  <p class="watched">{{ noticed }} {{ paired }} {{ alone }}</p>
+  <button @click="model_count">model count</button>
+  <button @click="model_deep">model deep</button>
 </template>

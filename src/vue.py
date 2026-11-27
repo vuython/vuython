@@ -15,7 +15,7 @@ from _vue import (
     unref,
     to_value,
     to_ref as _to_ref,
-    watch,
+    watch as _watch,
     watch_effect,
     watch_post_effect,
     watch_sync_effect,
@@ -55,6 +55,7 @@ from _vue import (
     _to_raw,
     _to_refs,
     _warn,
+    _watched,
 )
 
 __all__ = [
@@ -289,6 +290,34 @@ def is_readonly(value):
 def is_proxy(value):
     """Vue's isProxy(): a view, of reactive() or readonly()."""
     return is_reactive(value) or is_readonly(value)
+
+
+def watch(source, callback, **options):
+    """Vue's watch(); of a view of reactive(), as Vue watches a reactive object:
+    each change inside it, or, shallow or deep=False, of the container alone,
+    the view itself handed to the callback."""
+    return _watch(_sourced(source, options.get("deep")), callback, **options)
+
+
+def _sourced(source, deep):
+    if isinstance(source, (list, tuple)):
+        return [_sourced(one, deep) for one in source]
+    if not isinstance(source, _Reactive):
+        return source
+    alone = isinstance(source, (_Shallow, _ShallowReadonly)) or deep is False
+    return _watched(source, source._read if alone else lambda: _walk(source, set()))
+
+
+def _walk(view, seen):
+    """What a deep watcher reads of a view: each container it holds, through
+    its own view, once, as Vue's reads each property of a reactive object."""
+    if id(view._target) in seen:
+        return
+    seen.add(id(view._target))
+    view._read()
+    for one in view.values() if isinstance(view._target, dict) else view:
+        if isinstance(one, _Reactive):
+            _walk(one, seen)
 
 
 def to_raw(value):
