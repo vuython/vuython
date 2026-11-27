@@ -590,11 +590,11 @@ const vueSyntax = (nodes) =>
 // The SFC of a Python component, its template written as one of Vue's, on the
 // same lines, or null for a component whose script is not Python or which has
 // no template: the language is said once, on the script, and the template
-// follows it. Found here, outside the script and the style, whose text may hold
-// the word, and to the `</template>` that closes it past those of its slots,
-// before Vue's parser reads its Python as JavaScript.
+// follows it. Found here, outside the script, the style and the comments, whose
+// text may hold the word, and to the `</template>` that closes it past those of
+// its slots, before Vue's parser reads its Python as JavaScript.
 function withVueTemplate(text, source) {
-    const blocks = [...text.matchAll(/<(script|style)\b([^>]*)>[\s\S]*?<\/\1\s*>/g)];
+    const blocks = [...text.matchAll(/<!--[\s\S]*?-->|<(script|style)\b([^>]*)>[\s\S]*?<\/\1\s*>/g)];
 
     if (!blocks.some((one) => one[1] === 'script' && /\bsetup\b/.test(one[2]) && /\blang=(["'])py\1/.test(one[2]))) return null;
 
@@ -607,12 +607,13 @@ function withVueTemplate(text, source) {
     const line = text.slice(0, start).split('\n').length;
 
     if (/\blang=/.test(open[0])) throw new Error(`vuython — the template of a Python component is Python, as its script says: it takes no lang (${source}:${line})`);
-    const tags = /<template\b[^>]*>|<\/template\s*>/g;
+    const tags = /<!--[\s\S]*?-->|<template\b[^>]*>|<\/template\s*>/g;
     let depth = 1;
     let end = -1;
 
     tags.lastIndex = start;
     for (let found = tags.exec(text); found && end < 0; found = tags.exec(text)) {
+        if (found[0].startsWith('<!--')) continue;
         if (found[0][1] === '/') depth -= 1;
         else if (!found[0].endsWith('/>')) depth += 1;
         if (depth === 0) end = found.index;
