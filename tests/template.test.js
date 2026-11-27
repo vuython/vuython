@@ -71,6 +71,10 @@ describe('a template of Python', () => {
         expect(vue).toContain('v-if=');
     });
 
+    it.each(['lang = "py"', "lang='py'", 'lang=py'])('reads a script whose %s', (lang) => {
+        expect(vueOf(`<script setup ${lang}>\nx = 1\n</script>\n\n<template>{% if x %}<p>{{ x }}</p>{% endif %}</template>\n`, 'A.vue').vue).toContain('v-if=');
+    });
+
     it("takes a loop's key past the comments before its element", () => {
         const { vue } = vueOf(component('{% for x in xs %}\n<!-- a row --><!-- its key --><li :key="x">{{ x }}</li>{% endfor %}'), 'Shelf.vue');
 

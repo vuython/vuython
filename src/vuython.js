@@ -44,7 +44,8 @@ export function vuython(options = {}) {
         load(id) {
             const setup = id.startsWith(`\0${SETUP}`);
 
-            if (!setup && !id.endsWith('.py')) return;
+            // A `.py` file, not one of Vue's requests of a part of a `.vue`.
+            if (!setup && (!id.endsWith('.py') || id.includes('?'))) return;
 
             // A setup's map shows the `.vue`, whose lines its Python keeps.
             const file = setup ? id.slice(SETUP.length + 1) : id;
@@ -59,7 +60,7 @@ export function vuython(options = {}) {
         },
 
         transform(code, id) {
-            if (!id.endsWith('.vue') || !/<script[^>]*\blang=["']py["']/.test(code)) return;
+            if (!id.endsWith('.vue') || !/<script\b[^>]*\blang\s*=\s*["']?py\b/.test(code)) return;
 
             const made = vueOf(code, id);
 
