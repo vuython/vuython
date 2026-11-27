@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
+import { ref, computed, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
 import TitledJs from './TitledJs.vue'
 
 const state = reactive({ count: 0, items: [1, 2] })
@@ -23,9 +23,35 @@ const double = computed({
     base.value = Math.floor(value / 2)
   }
 })
+const listed = ref([1])
+const old = listed.value
+const chosen = computed(() => listed.value)
+const seen = []
+const runs = ref(0)
+
+watchEffect(() => {
+  listed.value.length
+  seen.push('listed')
+})
+watchEffect(() => {
+  chosen.value.length
+  seen.push('chosen')
+})
 
 function setDouble() {
   double.value = 10
+}
+
+function swap() {
+  listed.value = markRaw([9])
+}
+
+function touchOld() {
+  old.push(2)
+}
+
+function count() {
+  runs.value = seen.length
 }
 
 function bump() {
@@ -74,4 +100,8 @@ function writeFrozen() {
   <button @click="writeFrozen">write frozen</button>
   <p class="computed">{{ base }}/{{ double }}</p>
   <button @click="setDouble">set double</button>
+  <p class="runs">{{ runs }}</p>
+  <button @click="swap">swap</button>
+  <button @click="touchOld">touch old</button>
+  <button @click="count">count</button>
 </template>

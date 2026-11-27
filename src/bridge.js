@@ -46,8 +46,8 @@ function keywordsOf(args) {
 // `v-model` of checkboxes makes, is Python's again, a list.
 // Its subscriptions are given back when the scope it was made in ends, the
 // component's: a value that outlives the component, a store's, keeps none.
-// A value `mark_raw()` marked followed only as the ref's, as Vue's own ref.
-// A ref handed back as it is, as Vue's `ref()`.
+// A value `mark_raw()` marked followed only as the ref's, as Vue's own ref,
+// what was held before let go. A ref handed back as it is, as Vue's `ref()`.
 function ref(value = NONE) {
     if (Vue.isRef(value)) return value;
 
@@ -70,7 +70,7 @@ function ref(value = NONE) {
                 next = python(next);
                 if (Object.is(next, held)) return;
                 held = next;
-                if (!skipped(held)) track(held, bump, owner);
+                track(skipped(held) ? NONE : held, bump, owner);
                 trigger();
             }
         };
@@ -92,7 +92,7 @@ function follower() {
 
     if (Vue.getCurrentScope()) Vue.onScopeDispose(() => unsubscribe(owner));
     return (value) => {
-        if (value !== bump.held && !skipped(value)) track(value, bump, owner);
+        if (value !== bump.held) track(skipped(value) ? NONE : value, bump, owner);
         signal.value;
         return value;
     };

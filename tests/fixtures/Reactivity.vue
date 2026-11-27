@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, computed, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
+from vue import ref, computed, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
 import Titled
 
 state = reactive({"count": 0, "items": [1, 2]})
@@ -24,10 +24,41 @@ def halve(value):
 
 
 double = computed({"get": lambda: base.value * 2, "set": halve})
+listed = ref([1])
+old = listed.value
+chosen = computed(lambda: listed.value)
+seen = []
+runs = ref(0)
+
+
+def on_listed():
+    len(listed.value)
+    seen.append("listed")
+
+
+def on_chosen():
+    len(chosen.value)
+    seen.append("chosen")
+
+
+watch_effect(on_listed)
+watch_effect(on_chosen)
 
 
 def set_double():
     double.value = 10
+
+
+def swap():
+    listed.value = mark_raw([9])
+
+
+def touch_old():
+    old.append(2)
+
+
+def count():
+    runs.value = len(seen)
 
 
 def bump():
@@ -75,4 +106,8 @@ def write_frozen():
   <button @click="write_frozen">write frozen</button>
   <p class="computed">{{ base }}/{{ double }}</p>
   <button @click="set_double">set double</button>
+  <p class="runs">{{ runs }}</p>
+  <button @click="swap">swap</button>
+  <button @click="touch_old">touch old</button>
+  <button @click="count">count</button>
 </template>
