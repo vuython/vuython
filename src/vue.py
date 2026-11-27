@@ -13,7 +13,7 @@ from _vue import (
     is_ref,
     unref,
     to_value,
-    to_ref,
+    to_ref as _to_ref,
     watch,
     watch_effect,
     watch_post_effect,
@@ -42,7 +42,18 @@ from _vue import (
     use_template_ref,
     use_attrs,
     use_slots,
+    use_model,
+    mark_raw,
     inspect,
+    _is_raw,
+    _readonly,
+    _shallow_reactive,
+    _shallow_readonly,
+    _is_reactive,
+    _is_readonly,
+    _to_raw,
+    _to_refs,
+    _warn,
 )
 
 __all__ = [
@@ -83,8 +94,18 @@ __all__ = [
     "use_template_ref",
     "use_attrs",
     "use_slots",
+    "use_model",
+    "mark_raw",
     "inspect",
     "reactive",
+    "readonly",
+    "shallow_reactive",
+    "shallow_readonly",
+    "is_reactive",
+    "is_readonly",
+    "is_proxy",
+    "to_raw",
+    "to_refs",
 ]
 
 
@@ -133,23 +154,178 @@ class _Reactive:
         return repr(self._read())
 
 
+class _Shallow(_Reactive):
+    """shallow_reactive(): the container followed, what it holds as it is."""
+
+    def __getitem__(self, key):
+        return self._read()[key]
+
+    def __iter__(self):
+        return iter(self._read())
+
+
+# The methods that change a list or a dict, which a readonly() view ignores, as
+# Vue's readonly collections ignore theirs.
+_WRITES = {"append", "extend", "insert", "remove", "pop", "popitem", "clear", "sort", "reverse", "update", "setdefault"}
+
+
+def _refused(operation, *args):
+    """A write through readonly(), ignored with Vue's own warning."""
+    on = f'on key "{args[0]}" ' if args else ""
+    _warn(f"{operation} operation {on}failed: target is readonly.")
+
+
+class _Readonly(_Reactive):
+    """readonly(): read as reactive() reads, what it holds read-only too, and
+    written, ignored with Vue's warning, as Vue's readonly()."""
+
+    def __init__(self, target, of_reactive=False):
+        super().__init__(target)
+        object.__setattr__(self, "_of_reactive", of_reactive)
+
+    def __getattr__(self, name):
+        if name in _WRITES:
+            return lambda *args, **kwargs: _refused(name.capitalize(), *args)
+        return getattr(self._read(), name)
+
+    def __getitem__(self, key):
+        return _readonly_view(self._read()[key])
+
+    def __setitem__(self, key, value):
+        _refused("Set", key)
+
+    def __delitem__(self, key):
+        _refused("Delete", key)
+
+    def __iter__(self):
+        return iter([_readonly_view(one) for one in self._read()])
+
+
+class _ShallowReadonly(_Readonly):
+    """shallow_readonly(): the container read-only, what it holds as it is."""
+
+    def __getitem__(self, key):
+        return self._read()[key]
+
+    def __iter__(self):
+        return iter(self._read())
+
+
+_CONTAINERS = (list, dict)
+
+
 def reactive(target):
-    """Vue's reactive() of a list or a dict: the container, followed."""
+    """Vue's reactive() of a list or a dict: the container, followed; a view,
+    and what mark_raw() marked, as it is, as Vue hands them back."""
+    if isinstance(target, _Reactive) or _is_raw(target):
+        return target
     return _Reactive(target)
+
+
+def shallow_reactive(target):
+    """Vue's shallowReactive(): of a list or a dict of Python's, the container
+    followed alone, what it holds as it is; Vue's own of anything else."""
+    if isinstance(target, _Reactive) or _is_raw(target):
+        return target
+    return _Shallow(target) if isinstance(target, _CONTAINERS) else _shallow_reactive(target)
+
+
+def readonly(target):
+    """Vue's readonly(): of a list or a dict of Python's, or of a view of one, a
+    view that reads as reactive() does and writes nothing; Vue's own of
+    anything else."""
+    if isinstance(target, _Readonly) or _is_raw(target):
+        return target
+    if isinstance(target, _Reactive):
+        return _Readonly(target._target, True)
+    return _Readonly(target) if isinstance(target, _CONTAINERS) else _readonly(target)
+
+
+def shallow_readonly(target):
+    """Vue's shallowReadonly(): the container read-only, what it holds as it is."""
+    if isinstance(target, _Readonly) or _is_raw(target):
+        return target
+    if isinstance(target, _Reactive):
+        return _ShallowReadonly(target._target, True)
+    return _ShallowReadonly(target) if isinstance(target, _CONTAINERS) else _shallow_readonly(target)
+
+
+def is_reactive(value):
+    """Vue's isReactive(): a view of reactive(), and readonly() of one."""
+    if isinstance(value, _Readonly):
+        return value._of_reactive
+    return isinstance(value, _Reactive) or _is_reactive(value)
+
+
+def is_readonly(value):
+    """Vue's isReadonly(): a view of readonly()."""
+    return isinstance(value, _Readonly) or _is_readonly(value)
+
+
+def is_proxy(value):
+    """Vue's isProxy(): a view, of reactive() or readonly()."""
+    return is_reactive(value) or is_readonly(value)
+
+
+def to_raw(value):
+    """Vue's toRaw(): the container a view follows."""
+    return value._target if isinstance(value, _Reactive) else _to_raw(value)
+
+
+def to_ref(value, *args):
+    """Vue's toRef(); of a key of a view, a ref that reads and writes it there,
+    its default handed for a key the container has not."""
+    if not isinstance(value, _Reactive) or not args:
+        return _to_ref(value, *args)
+
+    key, *default = args
+
+    def read():
+        try:
+            return value[key]
+        except (KeyError, IndexError):
+            if default:
+                return default[0]
+            raise
+
+    def write(new):
+        value[key] = new
+
+    return custom_ref(lambda track, trigger: {"get": read, "set": write})
+
+
+def to_refs(value):
+    """Vue's toRefs(): of a view of a dict, a dict of a ref per key; of a list,
+    a list of a ref per item."""
+    if not isinstance(value, _Reactive):
+        return _to_refs(value)
+    if isinstance(value._target, dict):
+        return {key: to_ref(value, key) for key in value._target}
+    return [to_ref(value, index) for index in range(len(value._target))]
 
 
 # One view of a container, wherever it is read.
 _views = window.WeakMap.new()
+_readonly_views = window.WeakMap.new()
 
 
 def _view(value):
     """A list or a dict read out of a view, through a view of its own, the same
     at every read, as Vue hands the same proxy of a reactive object's child."""
-    if not isinstance(value, (list, dict)):
+    if not isinstance(value, _CONTAINERS) or _is_raw(value):
         return value
     if not _views.has(value):
         _views.set(value, _Reactive(value))
     return _views.get(value)
+
+
+def _readonly_view(value):
+    """A list or a dict read out of a readonly() view: read-only too."""
+    if not isinstance(value, _CONTAINERS) or _is_raw(value):
+        return value
+    if not _readonly_views.has(value):
+        _readonly_views.set(value, _Readonly(value))
+    return _readonly_views.get(value)
 
 
 def _unview(value):

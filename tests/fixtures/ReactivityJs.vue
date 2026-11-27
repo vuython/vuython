@@ -1,0 +1,63 @@
+<script setup>
+import { ref, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
+import TitledJs from './TitledJs.vue'
+
+const state = reactive({ count: 0, items: [1, 2] })
+const frozen = readonly(state)
+const shallow = shallowReactive({ inner: { n: 0 }, label: 'a' })
+const shallowFrozen = shallowReadonly({ inner: { n: 0 } })
+const holder = ref(markRaw({ n: 0 }))
+const refs = toRefs(state)
+const name = ref('Dune')
+const flags = [
+  isReactive(state), isReadonly(state), isProxy(state),
+  isReactive(frozen), isReadonly(frozen), isProxy(frozen),
+  isReactive(shallow), isProxy({ a: 1 }), isReadonly(shallowFrozen),
+  toRaw(state) === toRaw(frozen), reactive(holder.value) === holder.value
+]
+
+function bump() {
+  state.count += 1
+  state.items.push(state.items.length + 1)
+}
+
+function deep() {
+  shallow.inner.n += 1
+}
+
+function frozenDeep() {
+  shallowFrozen.inner.n += 1
+}
+
+function raw() {
+  holder.value.n += 1
+}
+
+function top() {
+  shallow.label += 'b'
+}
+
+function viaRef() {
+  refs.count.value += 10
+}
+
+function writeFrozen() {
+  frozen.count = 99
+  frozen.items.push(0)
+}
+</script>
+
+<template>
+  <p class="flags">{{ flags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
+  <p class="state">{{ state.count }} {{ state.items.length }} {{ frozen.count }} {{ frozen.items.length }} {{ refs.count.value }}</p>
+  <p class="shallow">{{ shallow.inner.n }} {{ shallow.label }} {{ shallowFrozen.inner.n }} {{ holder.n }}</p>
+  <TitledJs v-model:title="name"></TitledJs>
+  <p class="name">{{ name }}</p>
+  <button @click="bump">bump</button>
+  <button @click="deep">deep</button>
+  <button @click="frozenDeep">frozen deep</button>
+  <button @click="raw">raw</button>
+  <button @click="top">top</button>
+  <button @click="viaRef">via ref</button>
+  <button @click="writeFrozen">write frozen</button>
+</template>

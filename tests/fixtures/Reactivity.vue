@@ -1,0 +1,63 @@
+<script setup lang="py">
+from vue import ref, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
+import Titled
+
+state = reactive({"count": 0, "items": [1, 2]})
+frozen = readonly(state)
+shallow = shallow_reactive({"inner": {"n": 0}, "label": "a"})
+shallow_frozen = shallow_readonly({"inner": {"n": 0}})
+holder = ref(mark_raw({"n": 0}))
+refs = to_refs(state)
+name = ref("Dune")
+flags = [
+    is_reactive(state), is_readonly(state), is_proxy(state),
+    is_reactive(frozen), is_readonly(frozen), is_proxy(frozen),
+    is_reactive(shallow), is_proxy({"a": 1}), is_readonly(shallow_frozen),
+    to_raw(state) is to_raw(frozen), reactive(holder.value) is holder.value,
+]
+
+
+def bump():
+    state["count"] += 1
+    state["items"].append(len(state["items"]) + 1)
+
+
+def deep():
+    shallow["inner"]["n"] += 1
+
+
+def frozen_deep():
+    shallow_frozen["inner"]["n"] += 1
+
+
+def raw():
+    holder.value["n"] += 1
+
+
+def top():
+    shallow["label"] += "b"
+
+
+def via_ref():
+    refs["count"].value += 10
+
+
+def write_frozen():
+    frozen["count"] = 99
+    frozen["items"].append(0)
+</script>
+
+<template>
+  <p class="flags">{{ ', '.join(str(one) for one in flags) }}</p>
+  <p class="state">{{ state.count }} {{ len(state["items"]) }} {{ frozen.count }} {{ len(frozen["items"]) }} {{ refs.count.value }}</p>
+  <p class="shallow">{{ shallow.inner.n }} {{ shallow.label }} {{ shallow_frozen.inner.n }} {{ holder.n }}</p>
+  <Titled v-model:title="name"></Titled>
+  <p class="name">{{ name }}</p>
+  <button @click="bump">bump</button>
+  <button @click="deep">deep</button>
+  <button @click="frozen_deep">frozen deep</button>
+  <button @click="raw">raw</button>
+  <button @click="top">top</button>
+  <button @click="via_ref">via ref</button>
+  <button @click="write_frozen">write frozen</button>
+</template>

@@ -24,10 +24,13 @@ const call = (fn, ...args) => {
 const run = (where) => (fn, ...args) => scheduleAsync(call(fn, ...args), where);
 const isPyCallable = (value) => value !== null && value !== undefined && value !== NONE && _b_.callable(value) === true;
 
+// What Vue keeps raw: a component's instance, what it exposes, a value
+// `mark_raw()` marked.
+const skipped = (value) => value !== null && typeof value === 'object' && Boolean(value.__v_skip);
+
 // What Vue writes into Python, Python's: an array a `v-model` of checkboxes
-// makes, a list. What Vue keeps raw, a component's instance, what it exposes,
-// as it is, the same object at each write.
-const python = (value) => (value !== null && typeof value === 'object' && value.__v_skip ? value : pyData(value));
+// makes, a list. What Vue keeps raw as it is, the same object at each write.
+const python = (value) => (skipped(value) ? value : pyData(value));
 
 // The keywords a Python call handed, `watch(count, show, immediate=True)`.
 function keywordsOf(args) {
@@ -43,13 +46,14 @@ function keywordsOf(args) {
 // `v-model` of checkboxes makes, is Python's again, a list.
 // Its subscriptions are given back when the scope it was made in ends, the
 // component's: a value that outlives the component, a store's, keeps none.
+// A value `mark_raw()` marked followed only as the ref's, as Vue's own ref.
 function ref(value = NONE) {
     let held = value;
     let wake = () => {};
     const bump = () => wake();
     const owner = [];
 
-    track(held, bump, owner);
+    if (!skipped(held)) track(held, bump, owner);
     if (Vue.getCurrentScope()) Vue.onScopeDispose(() => unsubscribe(owner));
     return Vue.customRef((read, trigger) => {
         wake = trigger;
@@ -63,7 +67,7 @@ function ref(value = NONE) {
                 next = python(next);
                 if (Object.is(next, held)) return;
                 held = next;
-                track(held, bump, owner);
+                if (!skipped(held)) track(held, bump, owner);
                 trigger();
             }
         };
@@ -85,7 +89,7 @@ function follower() {
 
     if (Vue.getCurrentScope()) Vue.onScopeDispose(() => unsubscribe(owner));
     return (value) => {
-        if (value !== bump.held) track(value, bump, owner);
+        if (value !== bump.held && !skipped(value)) track(value, bump, owner);
         signal.value;
         return value;
     };
@@ -250,6 +254,29 @@ const api = {
     use_template_ref: (key) => Vue.useTemplateRef(key),
     use_attrs: () => Vue.useAttrs(),
     use_slots: () => Vue.useSlots(),
+    // `use_model(props, "title", get=…, set=…)`: Vue's, the prop under its
+    // Python name, its options as keywords.
+    use_model(...args) {
+        const [[props, name = 'model_value'], keywords] = keywordsOf(args);
+
+        for (const key of Object.keys(keywords)) if (key !== 'get' && key !== 'set') $B.RAISE(_b_.TypeError, `use_model() got an unexpected keyword argument '${key}'`);
+        return Vue.useModel(props, camel(name), Object.fromEntries(Object.entries(keywords).map(([key, fn]) => [key, (value) => call(fn, value)])));
+    },
+    mark_raw: (value) => (value !== null && typeof value === 'object' ? Vue.markRaw(value) : value),
+    // Vue's own, for what is not a list or a dict of Python's, which `vue.py`
+    // views itself.
+    _is_raw: skipped,
+    _readonly: (value) => Vue.readonly(value),
+    _shallow_reactive: (value) => Vue.shallowReactive(value),
+    _shallow_readonly: (value) => Vue.shallowReadonly(value),
+    _is_reactive: (value) => Vue.isReactive(value),
+    _is_readonly: (value) => Vue.isReadonly(value),
+    _to_raw: (value) => Vue.toRaw(value),
+    _to_refs: (value) => Vue.toRefs(value),
+    // Vue's warning of a write it ignores, in a development build, as its own.
+    _warn(message) {
+        if (process.env.NODE_ENV !== 'production') console.warn(`[Vue warn] ${message}`);
+    },
     inspect
 };
 

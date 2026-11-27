@@ -144,8 +144,8 @@ The script runs once per instance, as Vue runs a `<script setup>`. Vue's
 composition API is there under its Python names, `ref`, `computed`, `reactive`,
 `watch` and `watch_effect` with all their options as keywords, the lifecycle
 hooks, `provide` and `inject`, `next_tick`, `use_id`, `use_template_ref`,
-`custom_ref`, `effect_scope` and the rest; a callback is handed what Vue hands
-it, as much as it takes.
+`custom_ref`, `effect_scope` and the rest, each of its reference; a callback is
+handed what Vue hands it, as much as it takes.
 
 | Python | Vue |
 |---|---|
