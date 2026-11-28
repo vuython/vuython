@@ -901,10 +901,12 @@ export function pythonModule(python, source, { resolves = null, sourceContent = 
     const { root, table, module, map, imported, jsImports, jsImported } = compiled;
     // What JavaScript imports of a `.py`, as Reacthon hands it: `__all__` when
     // the module declares it, as a Python caller reads it, the names the module
-    // binds otherwise, in a branch of an `if` as much as at its top; and what
-    // its `__js__` imports, as it is.
+    // binds otherwise, in a branch of an `if` as much as at its top, each under
+    // its Python name, `new` too, which JavaScript exports but binds no
+    // variable to; and what its `__js__` imports, as it is. Its `default`, the
+    // module itself, which the namespace JavaScript imports holds.
     const declaration = file ? declaredExports(HOST, root._ast, table, source, 0, compiled.src) : null;
-    const exported = file ? (declaration === null ? [...moduleBinds(table)] : declaration.names).filter((n) => !n.startsWith('_') && exportable(n) && !jsImported.includes(n) && n !== '__js__') : [];
+    const exported = file ? (declaration === null ? [...moduleBinds(table)] : declaration.names).filter((n) => !n.startsWith('_') && n !== 'default' && !jsImported.includes(n) && n !== '__js__') : [];
     const handedOn = file ? [...new Set(jsImported)].filter((n) => !n.startsWith('_') && exportable(n) && (declaration === null || declaration.names.includes(n))) : [];
     // A `.py`'s body waits for an import, as Svelthon's does (Bryntime's
     // `pythonModule`): `import optional` under an `if` not taken, in a function
@@ -932,7 +934,12 @@ export function pythonModule(python, source, { resolves = null, sourceContent = 
             `import { exported as __vuython_exported } from 'vuython/bridge';`,
             `__vuython_load();`,
             `const __vuython_ns = __vuython_module();`,
-            ...exported.map((n) => `export const ${n} = __vuython_exported(__vuython_ns, ${JSON.stringify(n)});`),
+            ...exported.map((n) => {
+                const binding = bindingOf(n, 'Export');
+                const value = `__vuython_exported(__vuython_ns, ${JSON.stringify(n)})`;
+
+                return binding === n ? `export const ${n} = ${value};` : `const ${binding} = ${value};\nexport { ${binding} as ${n} };`;
+            }),
             ...(handedOn.length ? [`export { ${handedOn.join(', ')} } from ${JSON.stringify(waiting)};`] : []),
             `export default __vuython_ns;`
         ].join('\n');

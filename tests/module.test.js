@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import * as pantry from './fixtures/pantry.py';
 import { label, largest, found } from './fixtures/branched.py';
+import { new as make, eval as evaluated, café } from './fixtures/reserved.py';
+import { new as fresh, café as plum } from './fixtures/words.py';
 import Inspected from './fixtures/Inspected.vue';
 
 afterEach(() => vi.restoreAllMocks());
@@ -19,6 +21,10 @@ it('hands JavaScript what its __all__ declares, its refs as they are', () => {
 
 it('hands JavaScript a name the module binds in a branch, a loop or a try, as Python imports it', () => {
     expect([label(), largest, found]).toEqual(['compact', 'large', 'kept']);
+});
+
+it('hands JavaScript a name it reserves as a binding, `new`, or that is not ASCII, under its Python name', () => {
+    expect([make(), evaluated, café, fresh(), plum]).toEqual(['pear', 'fig', 'kiwi', 'lime', 'plum']);
 });
 
 it('logs what inspect is handed as Python writes it, again at each change', async () => {
