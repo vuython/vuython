@@ -451,8 +451,16 @@ function each(value) {
 const plain = (value) => (value === NONE ? undefined : plainData(typeof value === 'object' ? shown(value) : value));
 
 // What Vue spreads of a mapping, `v-bind="attrs"`, `v-on="listeners"`: its
-// entries as Python's `dict()` reads them, a view's through its own reads.
-const entries = (table) => pyEntries($B.is_dict(table) ? table : _b_.dict.$factory(table));
+// entries as Python's `dict()` reads them, a view's through its own reads,
+// each made what `each` makes of it, into an object of its own. Anything else,
+// what `**` takes for no mapping, handed to Vue as it is, None as undefined,
+// which Vue's own rule passes over or warns of.
+const spreading = (table, each) => {
+    if ($B.is_dict(table) || VIEWS.has(table) || (table !== NONE && typeof table === 'object' && _b_.hasattr(table, 'keys'))) {
+        return Object.fromEntries(pyEntries($B.is_dict(table) ? table : _b_.dict.$factory(table)).map(([key, value]) => [key, each(key, value)]));
+    }
+    return table === NONE ? undefined : table;
+};
 
 // The template's own: a ref read as its value, what `{{ }}` shows, a value
 // as the page's attributes take it, Python's truth, what a loop walks, and
@@ -475,10 +483,10 @@ registerModule('_vuython', {
     // class and style as the page takes them, in an object of its own at
     // each render, which Vue compares with the one before, as it copies a
     // reactive object it spreads.
-    spread: (table) => Object.fromEntries(entries(table).map(([key, value]) => [key, key === 'class' || key === 'style' ? plain(value) : value])),
+    spread: (table) => spreading(table, (key, value) => (key === 'class' || key === 'style' ? plain(value) : value)),
     // `v-on="listeners"`, a dict of events: Vue's object of their handlers,
     // a list of them, `{"click": [choose, label]}`, each called.
-    listeners: (table) => Object.fromEntries(entries(table).map(([key, fn]) => [key, Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn)])),
+    listeners: (table) => spreading(table, (key, fn) => (Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn))),
     // A model's `get` and `set`, `define_model("label", get=lambda value: …)`,
     // made in the setup they read, handed to its model.
     through(...args) {

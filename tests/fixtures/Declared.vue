@@ -31,6 +31,20 @@ def ripen():
 
 
 listeners = reactive({"click": ripen})
+optional = ref({"name": "kiwi"})
+clicks = ref(0)
+
+
+def count_click():
+    clicks.value += 1
+
+
+handlers = ref({"click": count_click})
+
+
+def drop_tables():
+    optional.value = None
+    handlers.value = None
 </script>
 
 <template>
@@ -49,4 +63,8 @@ listeners = reactive({"click": ripen})
   <Labelled v-bind="held" />
   <p class="spread" v-bind="attributes" :class="classes" :style="[base, over]">spread</p>
   <button v-on="listeners">Ripen</button>
+  <Labelled title="fruit" v-bind="optional" />
+  <p class="clicks">{{ clicks }}</p>
+  <button v-on="handlers">Counted</button>
+  <button @click="drop_tables">Drop</button>
 </template>

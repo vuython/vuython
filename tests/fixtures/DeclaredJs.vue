@@ -30,6 +30,19 @@ function ripen() {
 }
 
 const listeners = reactive({ click: ripen })
+const optional = ref({ name: 'kiwi' })
+const clicks = ref(0)
+
+function countClick() {
+  clicks.value += 1
+}
+
+const handlers = ref({ click: countClick })
+
+function dropTables() {
+  optional.value = undefined
+  handlers.value = undefined
+}
 </script>
 
 <template>
@@ -48,4 +61,8 @@ const listeners = reactive({ click: ripen })
   <LabelledJs v-bind="held" />
   <p class="spread" v-bind="attributes" :class="classes" :style="[base, over]">spread</p>
   <button v-on="listeners">Ripen</button>
+  <LabelledJs title="fruit" v-bind="optional" />
+  <p class="clicks">{{ clicks }}</p>
+  <button v-on="handlers">Counted</button>
+  <button @click="dropTables">Drop</button>
 </template>
