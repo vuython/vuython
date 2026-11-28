@@ -13,6 +13,7 @@ word = "abc"
 markup = "<b>bold</b>"
 rows = iter(["pear"])
 fruits = iter(["pear"])
+amp = "&amp;"
 </script>
 
 <template>
@@ -40,5 +41,6 @@ fruits = iter(["pear"])
 <section id="s22">{% for book
   in books
   if book.year < 1970 %}<b>{{ book.title }}</b>{% endfor %}{% for n in(range(2)) %}<i>{{ n }}</i>{% endfor %}</section>
+<section id="s23"><p title="x &amp; y {{ word }}" class="it&#39;s {{ word }}">{{ "A &amp; B" }} {{ amp }}</p>{% if amp == "&amp;" %}<b>raw</b>{% endif %}{% for one in ["&lt;", "&amp;"] if one != "&amp;" %}<i>{{ one }}</i>{% endfor %}</section>
 <button @click="books.append({'id': 4, 'title': 'Solaris', 'year': 1961, 'tags': ['sf']})">add</button>
 </template>

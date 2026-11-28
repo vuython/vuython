@@ -489,8 +489,10 @@ function templateFunctions(template, script, source) {
     };
 
     const visit = (node, scope) => {
+        // Python's text as written, `{{ "A &amp; B" }}`, where Vue's parser
+        // decodes it as markup.
         if (node.type === INTERPOLATION) {
-            const call = make({ kind: 'value', code: node.content.content, scope, wrap: '_vy_text', line: node.loc.start.line });
+            const call = make({ kind: 'value', code: node.content.loc.source, scope, wrap: '_vy_text', line: node.loc.start.line });
 
             edits.push({ from: node.loc.start.offset - start, to: node.loc.end.offset - start, text: `{{ ${call} }}` });
             return;
@@ -512,7 +514,10 @@ function templateFunctions(template, script, source) {
             const { source: from, value, key, index } = loop.forParseResult;
             const call = make({ kind: 'value', code: from.content, scope, wrap: '_vy_each', line: from.loc.start.line });
 
-            edits.push({ from: from.loc.start.offset - start, to: from.loc.end.offset - start, text: call });
+            // The whole of the loop's text written again, its source a call:
+            // Vue places the source in the text it decoded, shorter than the
+            // one written by each `&amp;`.
+            edits.push({ from: loop.exp.loc.start.offset - start, to: loop.exp.loc.end.offset - start, text: loop.exp.content.slice(0, loop.exp.content.lastIndexOf(from.content)) + call });
             inner = [...new Set([...scope, ...[value, key, index].filter(Boolean).flatMap((one) => patternNames(one.content))])];
         }
 
@@ -601,9 +606,18 @@ const filterImports = (script) => {
 };
 
 // A value of Vue's attribute holding Python, between the quotes its text
-// leaves free.
-const attribute = (name, code) =>
-    !code.includes('"') ? `${name}="${code}"` : !code.includes("'") ? `${name}='${code}'` : `${name}="${code.replace(/"/g, '&quot;')}"`;
+// leaves free, its `&` written so that Vue's parser, which decodes the value
+// as markup, hands the Python back as it was written.
+const attribute = (name, code) => {
+    const text = code.replace(/&/g, '&amp;');
+
+    return !text.includes('"') ? `${name}="${text}"` : !text.includes("'") ? `${name}='${text}'` : `${name}="${text.replace(/"/g, '&quot;')}"`;
+};
+
+// A text of the markup as the page reads it, `&amp;` an `&`: decoded as Vue's
+// parser decodes an attribute's value.
+const decoded = (text) =>
+    text.includes('&') ? parseSfc(`<template><i title="${text.replace(/"/g, '&quot;')}"></i></template>`).descriptor.template.ast.children[0].props[0].value.content : text;
 
 // The text of a template made a Python string.
 const pyString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
@@ -647,7 +661,7 @@ function hoistKey(body) {
     const found = head.match(/\s(?::|v-bind:)key=(?:"([^"]*)"|'([^']*)')/);
 
     if (!found) return { key: null, rest: body };
-    return { key: (found[1] ?? found[2]).replace(/&quot;/g, '"'), rest: body.slice(0, start) + head.replace(found[0], '') + body.slice(at) };
+    return { key: decoded(found[1] ?? found[2]), rest: body.slice(0, start) + head.replace(found[0], '') + body.slice(at) };
 }
 
 // The lines of a Jinja tag its Vue form leaves out, written after it, so that
@@ -664,7 +678,7 @@ const vueSyntax = (nodes) =>
             if (node.kind === 'print') return `{{ ${node.code} }}`;
             // `{% raw %}`: its `{{` shown as text.
             if (node.kind === 'raw') return node.text.replace(/\{\{/g, "{{ '{{' }}");
-            if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text(${one.code})` : pyString(one.text))).join(' + '));
+            if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text(${one.code})` : pyString(decoded(one.text)))).join(' + '));
             if (node.kind === 'for') {
                 // Jinja's `{% else %}` of a loop, shown when it walks nothing:
                 // the values read once for both, as Jinja reads them, held by
