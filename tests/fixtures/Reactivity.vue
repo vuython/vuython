@@ -370,7 +370,10 @@ def locked_write():
     locked["child"]["label"] = "apple"
 
 
-computed_flags = [is_readonly(chosen), is_readonly(double), is_readonly(to_ref(lambda: 1))]
+computed_flags = [
+    is_readonly(chosen), is_readonly(double), is_readonly(to_ref(lambda: 1)),
+    is_proxy(chosen), is_proxy(to_ref(lambda: 1)), is_proxy(name), is_proxy(state), is_proxy(frozen),
+]
 layered = reactive({"child": {"label": "pear"}})
 shallow_layer = shallow_readonly(layered)
 layered_label = computed(lambda: shallow_layer["child"]["label"])

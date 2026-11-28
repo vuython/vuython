@@ -53,6 +53,7 @@ from _vue import (
     _shallow_readonly,
     _is_reactive,
     _is_readonly,
+    _is_proxy,
     _to_raw,
     _to_refs,
     _warn,
@@ -337,8 +338,9 @@ def is_readonly(value):
 
 
 def is_proxy(value):
-    """Vue's isProxy(): a view, of reactive() or readonly()."""
-    return is_reactive(value) or is_readonly(value)
+    """Vue's isProxy(): a view, of reactive() or readonly(), and a proxy of
+    Vue's own, not a ref, read-only as a computed is."""
+    return isinstance(value, _Reactive) or _is_proxy(value)
 
 
 def watch(source, callback, **options):

@@ -295,7 +295,10 @@ function lockedWrite() {
   locked.child.label = 'apple'
 }
 
-const computedFlags = [isReadonly(chosen), isReadonly(double), isReadonly(toRef(() => 1))]
+const computedFlags = [
+  isReadonly(chosen), isReadonly(double), isReadonly(toRef(() => 1)),
+  isProxy(chosen), isProxy(toRef(() => 1)), isProxy(name), isProxy(state), isProxy(frozen)
+]
 const layered = reactive({ child: { label: 'pear' } })
 const shallowLayer = shallowReadonly(layered)
 const layeredLabel = computed(() => shallowLayer.child.label)

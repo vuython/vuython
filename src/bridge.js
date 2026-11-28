@@ -342,6 +342,7 @@ const api = {
     _shallow_readonly: (value) => Vue.shallowReadonly(value),
     _is_reactive: (value) => Vue.isReactive(value),
     _is_readonly: (value) => Vue.isReadonly(value),
+    _is_proxy: (value) => Vue.isProxy(value),
     _to_raw: (value) => Vue.toRaw(value),
     _to_refs: (value) => Vue.toRefs(value),
     // Vue's warning of a write it ignores, in a development build, as its own.
