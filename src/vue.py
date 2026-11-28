@@ -60,6 +60,8 @@ from _vue import (
     _warn,
     _watched,
     _put,
+    _deep_view,
+    _raw,
 )
 
 __all__ = [
@@ -130,9 +132,18 @@ class _Reactive:
         # Made now, followed from its first read: a view writes nothing of its
         # own once a container holds it, where a read would change that one.
         object.__setattr__(self, "_wholly", _follow_whole(target))
+        # So its methods that store, kept on the view of reactive(), which
+        # follows the same container all along.
+        if type(self) is _Reactive:
+            for name in _STORES:
+                found = getattr(target, name, None)
+                if found is not None:
+                    object.__setattr__(self, name, _storing(name, found, self._held))
         # Followed by its own reads: what a ref, a computed or a prop holds of
         # it, and a deep watcher of Vue's, goes no further, as Vue's proxy.
         mark_raw(self)
+        if type(self) is _Reactive:
+            _deep_view(self, target)
 
     def _read(self):
         return self._follows.value
@@ -239,6 +250,52 @@ def _writing(view, name, found):
         return (one[0], held(one[1])) if name == "popitem" else held(one)
 
     return method
+
+
+# The methods that store what they are handed.
+_STORES = {"append", "insert", "extend", "update", "setdefault"}
+
+
+def _storing(name, found, held):
+    """A method that stores what it is handed, through a view of reactive(),
+    as Vue's reactive object stores it: a view of reactive() the container it
+    follows, a shallow or a read-only one as it is."""
+    if name == "append":
+
+        def append(value):
+            found(_raw(value))
+
+        return append
+    if name == "insert":
+
+        def insert(index, value):
+            found(index, _raw(value))
+
+        return insert
+    if name == "extend":
+
+        # As CPython extends a list: a list, the list itself among them, or a
+        # tuple at once, any other item by item, what came before an error
+        # kept.
+        def extend(values):
+            if type(values) in (list, tuple):
+                found([_raw(one) for one in values])
+                return
+            for one in values:
+                found([_raw(one)])
+
+        return extend
+    if name == "update":
+
+        def update(*args, **kwargs):
+            found({key: _raw(one) for key, one in dict(*args, **kwargs).items()})
+
+        return update
+
+    def setdefault(key, default=None):
+        return held(found(key, _raw(default)))
+
+    return setdefault
 
 
 class _Shallow(_Reactive):

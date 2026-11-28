@@ -243,6 +243,14 @@ const source = (value) => {
     return reads === undefined ? () => call(value) : () => (call(reads), (changes += 1));
 };
 
+// The views of reactive() `vue.py` makes, each with the container it follows.
+const DEEP = new WeakMap();
+
+// What a view of reactive() stores of a value written in it, as Vue's reactive
+// object stores one: a view of reactive() and a reactive object of Vue's, the
+// object it follows; a shallow or a read-only one as it is.
+const raw = (value) => DEEP.get(value) ?? (Vue.isShallow(value) || Vue.isReadonly(value) ? value : Vue.toRaw(value));
+
 // A hook of Vue's that runs a Python function, with nothing, as Vue runs it.
 const hook = (register, name) => (fn) => register(() => run(`${name}()`)(fn));
 
@@ -360,10 +368,16 @@ const api = {
     _is_proxy: (value) => Vue.isProxy(value),
     _to_raw: (value) => Vue.toRaw(value),
     _to_refs: (value) => Vue.toRefs(value),
-    // A value written into a container; over a ref a dict holds, if it is no
-    // ref, not written, the ref handed back to be written through, as Vue's
-    // reactive object writes it. None once written.
+    _deep_view(view, target) {
+        DEEP.set(view, target);
+    },
+    _raw: raw,
+    // A value written into a container, as a view of reactive() stores it;
+    // over a ref a dict holds, if it is no ref, not written, the ref handed
+    // back to be written through, as Vue's reactive object writes it. None
+    // once written.
     _put(target, key, value) {
+        value = raw(value);
         if ($B.is_dict(target) && !Vue.isRef(value) && _b_.dict.$contains(target, key)) {
             const held = _b_.dict.$getitem(target, key);
 

@@ -435,6 +435,32 @@ def js_change():
 
 ref_rows = reactive([ref("pear")])
 ref_plain = {"id": ref("fig")}
+stored_child = reactive({"n": 1})
+stored = reactive({})
+stored_rows = reactive([])
+stored_flat = shallow_reactive({})
+stored_shallow = shallow_reactive({"n": 2})
+
+
+def store():
+    stored["child"] = stored_child
+    stored.update({"again": stored_child})
+    stored_rows.append(stored_child)
+    stored_rows.extend([stored_child])
+    stored_rows.insert(0, stored_child)
+    stored.setdefault("kept", stored_child)
+    stored["flat"] = stored_shallow
+    stored_flat["child"] = stored_child
+
+
+def stored_flags():
+    held = to_raw(stored)
+    child = to_raw(stored_child)
+    return [
+        is_reactive(held.get("child")), held.get("again") is child, all(one is child for one in to_raw(stored_rows)),
+        held.get("kept") is child, held.get("flat") is stored_shallow, to_raw(stored_flat).get("child") is stored_child,
+        stored.get("child") is stored_child,
+    ]
 </script>
 
 <template>
@@ -490,4 +516,6 @@ ref_plain = {"id": ref("fig")}
   <p class="js-state">{{ js_same }} {{ js_state["label"] }} {{ js_state.label }} {{ is_reactive(js_state) }}</p>
   <button @click="js_change">js change</button>
   <p class="shown">{{ ref_rows[0] }} {{ ref_plain["id"] }} <span v-text="ref_rows[0]"></span></p>
+  <p class="stored">{{ ', '.join(str(one) for one in stored_flags()) }}</p>
+  <button @click="store">store</button>
 </template>

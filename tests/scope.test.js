@@ -15,9 +15,10 @@ import Owner from './fixtures/Owner.vue';
 import Stocked from './fixtures/Stocked.vue';
 import Watcher from './fixtures/Watcher.vue';
 import { rewritten } from './fixtures/rewritten.py';
-import { whole_reads } from './fixtures/firsts.py';
+import { storing_reads, whole_reads } from './fixtures/firsts.py';
 import { got, popped } from './fixtures/fallbacks.py';
 import { iterated } from './fixtures/keyed.py';
+import { extended } from './fixtures/prefixes.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -126,12 +127,21 @@ it("hands back pop's default of a key a dict holds not as the caller handed it, 
     expect([...popped()]).toEqual([true, true]);
 });
 
+// What CPython's list holds after the same writes.
+it('extends a list through its view item by item, as CPython does, what came before an error kept, the list itself at once', () => {
+    expect([...extended()]).toEqual(['[1, 7]', '[1, 1]']);
+});
+
 it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {
     expect([...iterated()]).toEqual([true, 'apple', true, true, 'apple', true]);
 });
 
 it("wakes no reader of a list a view is in when the view's repr or an == reads it for the first time, a read changing nothing", () => {
     expect([...whole_reads()]).toEqual([1, 1]);
+});
+
+it('wakes no reader of a list a view is in when a method of the view that stores is taken off it for the first time', () => {
+    expect([...storing_reads()]).toEqual([1, 1, 1, 1, 1]);
 });
 
 it('keeps waking an effect that writes what it reads, its own write told it not, as Vue keeps it', () => {

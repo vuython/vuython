@@ -351,6 +351,32 @@ function jsChange() {
 
 const refRows = reactive([ref('pear')])
 const refPlain = { id: ref('fig') }
+const storedChild = reactive({ n: 1 })
+const stored = reactive({})
+const storedRows = reactive([])
+const storedFlat = shallowReactive({})
+const storedShallow = shallowReactive({ n: 2 })
+
+function store() {
+  stored.child = storedChild
+  Object.assign(stored, { again: storedChild })
+  storedRows.push(storedChild)
+  storedRows.push(...[storedChild])
+  storedRows.splice(0, 0, storedChild)
+  if (!('kept' in stored)) stored.kept = storedChild
+  stored.flat = storedShallow
+  storedFlat.child = storedChild
+}
+
+function storedFlags() {
+  const held = toRaw(stored)
+  const child = toRaw(storedChild)
+  return [
+    isReactive(held.child), held.again === child, toRaw(storedRows).every((one) => one === child),
+    held.kept === child, held.flat === storedShallow, toRaw(storedFlat).child === storedChild,
+    stored.child === storedChild
+  ]
+}
 </script>
 
 <template>
@@ -406,4 +432,6 @@ const refPlain = { id: ref('fig') }
   <p class="js-state">{{ jsSame ? 'True' : 'False' }} {{ jsState.label }} {{ jsState.label }} {{ isReactive(jsState) ? 'True' : 'False' }}</p>
   <button @click="jsChange">js change</button>
   <p class="shown">{{ refRows[0] }} {{ refPlain.id }} <span v-text="refRows[0]"></span></p>
+  <p class="stored">{{ storedFlags().map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
+  <button @click="store">store</button>
 </template>
