@@ -352,6 +352,14 @@ watch([lambda: counted], on_listed_getter, deep=2)
 
 def counted_change():
     counted["count"] += 1
+
+
+inner_child = reactive({"label": "pear"})
+locked = readonly(reactive({"child": inner_child}))
+
+
+def locked_write():
+    locked["child"]["label"] = "apple"
 </script>
 
 <template>
@@ -395,4 +403,6 @@ def counted_change():
   <button @click="native_change">native change</button>
   <p class="sources">{{ direct_one }}/{{ listed_one }}/{{ listed_two }}/{{ listed_getter }}</p>
   <button @click="counted_change">counted change</button>
+  <p class="locked">{{ is_readonly(locked["child"]) }} {{ is_reactive(locked["child"]) }} {{ locked["child"]["label"] }}</p>
+  <button @click="locked_write">locked write</button>
 </template>

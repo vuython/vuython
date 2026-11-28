@@ -443,7 +443,10 @@ def _view(value):
 
 def _readonly_view(value, of_reactive=False):
     """A list or a dict read out of a readonly() view: read-only too, of a
-    view of reactive() when the view is."""
+    view of reactive() when the view is; a view it holds made readonly() as
+    readonly() makes one, as Vue's readonly makes a reactive child of its own."""
+    if isinstance(value, _Reactive):
+        return readonly(value)
     if not isinstance(value, _CONTAINERS) or _is_raw(value):
         return value
     return _one(_Readonly, value, of_reactive)

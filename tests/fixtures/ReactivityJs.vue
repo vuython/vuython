@@ -281,6 +281,13 @@ watch([() => counted], () => {
 function countedChange() {
   counted.count += 1
 }
+
+const innerChild = reactive({ label: 'pear' })
+const locked = readonly(reactive({ child: innerChild }))
+
+function lockedWrite() {
+  locked.child.label = 'apple'
+}
 </script>
 
 <template>
@@ -324,4 +331,6 @@ function countedChange() {
   <button @click="nativeChange">native change</button>
   <p class="sources">{{ directOne }}/{{ listedOne }}/{{ listedTwo }}/{{ listedGetter }}</p>
   <button @click="countedChange">counted change</button>
+  <p class="locked">{{ isReadonly(locked.child) ? 'True' : 'False' }} {{ isReactive(locked.child) ? 'True' : 'False' }} {{ locked.child.label }}</p>
+  <button @click="lockedWrite">locked write</button>
 </template>
