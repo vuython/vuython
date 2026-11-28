@@ -3,6 +3,7 @@ import { createApp, nextTick } from 'vue';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import * as pantry from './fixtures/pantry.py';
+import { label, largest, found } from './fixtures/branched.py';
 import Inspected from './fixtures/Inspected.vue';
 
 afterEach(() => vi.restoreAllMocks());
@@ -14,6 +15,10 @@ it('hands JavaScript what its __all__ declares, its refs as they are', () => {
     pantry.add('ink', 3);
     expect(pantry.count.value).toBe(2);
     expect(pantry.total()).toBe(5);
+});
+
+it('hands JavaScript a name the module binds in a branch, a loop or a try, as Python imports it', () => {
+    expect([label(), largest, found]).toEqual(['compact', 'large', 'kept']);
 });
 
 it('logs what inspect is handed as Python writes it, again at each change', async () => {

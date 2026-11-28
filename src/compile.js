@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse as parseSfc, babelParse, extractIdentifiers } from 'vue/compiler-sfc';
-import { compile as compileCommon, declaredExports, jsImportLine, templateDots, JS_RESERVED } from 'brycomp';
+import { compile as compileCommon, declaredExports, jsImportLine, moduleBinds, templateDots, JS_RESERVED } from 'brycomp';
 import { helpers } from 'brylters';
 
 import { readTemplate } from './template.js';
@@ -842,23 +842,6 @@ export function vueOf(text, source) {
     return { vue: edited(text, edits), python, lines: vueLines };
 }
 
-// The names a module binds at its top level.
-function topLevelNames(body) {
-    const names = new Set();
-    const targets = (node) => {
-        if (node.id) names.add(node.id);
-        for (const one of node.elts || []) targets(one);
-    };
-
-    for (const node of body) {
-        if (node.name && !node.names) names.add(node.name);
-        for (const one of node.targets || []) targets(one);
-        if (node.target) targets(node.target);
-        for (const alias of node.names || []) if (alias.name !== '*') names.add((alias.asname || alias.name).split('.')[0]);
-    }
-    return [...names];
-}
-
 // A module Brycomp compiles: a `.py`, published under its name, which Python
 // imports it by; a component's setup, under a name of its path, which nothing
 // imports.
@@ -868,10 +851,11 @@ export function pythonModule(python, source, { resolves = null, sourceContent = 
     const compiled = compileCommon(HOST, python, { name: source.replace(/\W/g, '_'), source, named, jsNames: ['js'], resolves, sourceContent });
     const { root, table, module, map, imported, jsImports, jsImported } = compiled;
     // What JavaScript imports of a `.py`, as Reacthon hands it: `__all__` when
-    // the module declares it, as a Python caller reads it, its top-level names
-    // otherwise; and what its `__js__` imports, as it is.
+    // the module declares it, as a Python caller reads it, the names the module
+    // binds otherwise, in a branch of an `if` as much as at its top; and what
+    // its `__js__` imports, as it is.
     const declaration = file ? declaredExports(HOST, root._ast, table, source, 0, compiled.src) : null;
-    const exported = file ? (declaration === null ? topLevelNames(root._ast.body) : declaration.names).filter((n) => !n.startsWith('_') && exportable(n) && !jsImported.includes(n) && n !== '__js__') : [];
+    const exported = file ? (declaration === null ? [...moduleBinds(table)] : declaration.names).filter((n) => !n.startsWith('_') && exportable(n) && !jsImported.includes(n) && n !== '__js__') : [];
     const handedOn = file ? [...new Set(jsImported)].filter((n) => !n.startsWith('_') && exportable(n) && (declaration === null || declaration.names.includes(n))) : [];
     // A `.py`'s body waits for an import, as Svelthon's does (Bryntime's
     // `pythonModule`): `import optional` under an `if` not taken, in a function
