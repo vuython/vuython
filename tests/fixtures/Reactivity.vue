@@ -127,6 +127,40 @@ given = to_ref(blank, "given", "fallback")
 
 def pick_label():
     label.value = "picked"
+
+
+nested = reactive({"child": {"field": 0}})
+field_one = {"child": {"field": 1}}
+one_deep = ref(0)
+two_deep = ref(0)
+
+
+def on_one(*_):
+    one_deep.value += 1
+
+
+def on_two(*_):
+    two_deep.value += 1
+
+
+watch(nested, on_one, deep=1)
+watch(nested, on_two, deep=2)
+whole = ref("")
+
+
+def on_whole():
+    whole.value = str(nested == field_one)
+
+
+watch_effect(on_whole)
+
+
+def nested_field():
+    nested["child"]["field"] += 1
+
+
+def nested_child():
+    nested["child"] = {"field": 0}
 </script>
 
 <template>
@@ -153,4 +187,7 @@ def pick_label():
   <button @click="model_deep">model deep</button>
   <p class="to-ref">{{ label }} {{ given }} {{ blank.get("label") }}</p>
   <button @click="pick_label">pick label</button>
+  <p class="depth">{{ one_deep }}/{{ two_deep }} {{ whole }}</p>
+  <button @click="nested_field">nested field</button>
+  <button @click="nested_child">nested child</button>
 </template>

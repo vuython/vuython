@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 
 import 'vuython/bridge';
 import { got } from './fixtures/fallbacks.py';
+import { whole_reads } from './fixtures/firsts.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -31,4 +32,8 @@ it('gives its subscriptions back when its scope ends', () => {
 
 it("hands back get's default of a key a dict holds not as the caller handed it, as the dict does, and what it holds through the view", () => {
     expect([...got()]).toEqual([true, true, true, true, true]);
+});
+
+it("wakes no reader of a list a view is in when the view's repr or an == reads it for the first time, a read changing nothing", () => {
+    expect([...whole_reads()]).toEqual([1, 1]);
 });

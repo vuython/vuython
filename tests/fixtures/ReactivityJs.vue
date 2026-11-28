@@ -113,6 +113,31 @@ const given = toRef(blank, 'given', 'fallback')
 function pickLabel() {
   label.value = 'picked'
 }
+
+const nested = reactive({ child: { field: 0 } })
+const fieldOne = JSON.stringify({ child: { field: 1 } })
+const oneDeep = ref(0)
+const twoDeep = ref(0)
+
+watch(nested, () => {
+  oneDeep.value += 1
+}, { deep: 1 })
+watch(nested, () => {
+  twoDeep.value += 1
+}, { deep: 2 })
+const whole = ref('')
+
+watchEffect(() => {
+  whole.value = JSON.stringify(nested) === fieldOne ? 'True' : 'False'
+})
+
+function nestedField() {
+  nested.child.field += 1
+}
+
+function nestedChild() {
+  nested.child = { field: 0 }
+}
 </script>
 
 <template>
@@ -139,4 +164,7 @@ function pickLabel() {
   <button @click="modelDeep">model deep</button>
   <p class="to-ref">{{ label }} {{ given }} {{ blank.label }}</p>
   <button @click="pickLabel">pick label</button>
+  <p class="depth">{{ oneDeep }}/{{ twoDeep }} {{ whole }}</p>
+  <button @click="nestedField">nested field</button>
+  <button @click="nestedChild">nested child</button>
 </template>

@@ -85,7 +85,7 @@ describe('a component in Python', () => {
         ['declarations: props typed, defaulted, validated, cast from their absence; define_model, two of them; define_expose, read by the parent', Declared, DeclaredJs],
         ['the rest of the API: use_id, use_template_ref, custom_ref, to_value, on_watcher_cleanup, directives of the script, a ref a function of its own made', Api, ApiJs],
         ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs],
-        ['the rest of the reactivity: readonly, shallow_reactive, shallow_readonly, mark_raw, to_raw, to_refs, to_ref of a key not there yet, is_reactive and the others, use_model', Reactivity, ReactivityJs],
+        ['the rest of the reactivity: readonly, shallow_reactive, shallow_readonly, mark_raw, to_raw, to_refs, to_ref of a key not there yet, watch down to a depth, an == that reads all of a view, is_reactive and the others, use_model', Reactivity, ReactivityJs],
         ['the template: filters called as Python calls them, a dot that finds a key read and written, a loop filtered and its else, elif, a value in an attribute, a comment on two lines, raw', Shelf, ShelfJs]
     ])('renders as its JavaScript twin: %s', async (_, python, javascript) => {
         const got = await pages(python);

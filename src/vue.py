@@ -6,6 +6,7 @@ from browser import aio, window  # noqa: F401
 from _vuython import each as _each
 from _vue import (
     _follow_alone,
+    _follow_whole,
     ref,
     shallow_ref,
     trigger_ref,
@@ -121,15 +122,23 @@ class _Reactive:
     def __init__(self, target):
         object.__setattr__(self, "_target", target)
         object.__setattr__(self, "_follows", _follow_alone(target))
+        # Made now, followed from its first read: a view writes nothing of its
+        # own once a container holds it, where a read would change that one.
+        object.__setattr__(self, "_wholly", _follow_whole(target))
 
     def _read(self):
         return self._follows.value
+
+    def _whole(self):
+        """The container read all of, as a comparison or its repr reads it:
+        followed down to what it holds, once something reads it so."""
+        return self._wholly.value
 
     def _held(self, value):
         return _view(value)
 
     def __getattr__(self, name):
-        found = getattr(self._read(), name)
+        found = getattr(self._whole() if name in _WHOLE else self._read(), name)
         return _handing(self, name, found) if name in _HANDS else found
 
     def __getitem__(self, key):
@@ -148,21 +157,23 @@ class _Reactive:
         return len(self._read())
 
     def __contains__(self, item):
-        return item in self._read()
+        return item in (self._whole() if isinstance(self._target, list) else self._read())
 
     def __bool__(self):
         return bool(self._read())
 
     def __eq__(self, other):
-        return self._read() == (other._target if isinstance(other, _Reactive) else other)
+        return self._whole() == (other._whole() if isinstance(other, _Reactive) else other)
 
     def __repr__(self):
-        return repr(self._read())
+        return repr(self._whole())
 
 
 # The methods of a container that hand back what it holds, each read through
-# the view as an item is: `get`, and the copy, the values and the items.
+# the view as an item is: `get`, and the copy, the values and the items. And
+# those that compare what it holds, read all of.
 _HANDS = {"get", "copy", "values", "items"}
+_WHOLE = {"count", "index"}
 
 # What a dict hands back for a key it holds not, told from any value it holds.
 _ABSENT = object()
@@ -294,8 +305,9 @@ def is_proxy(value):
 
 def watch(source, callback, **options):
     """Vue's watch(); of a view of reactive(), as Vue watches a reactive object:
-    each change inside it, or, shallow or deep=False, of the container alone,
-    the view itself handed to the callback."""
+    each change inside it, down to the levels deep=2 says, or, shallow, deep=0
+    or deep=False, of the container alone, the view itself handed to the
+    callback."""
     return _watch(_sourced(source, options.get("deep")), callback, **options)
 
 
@@ -304,20 +316,24 @@ def _sourced(source, deep):
         return [_sourced(one, deep) for one in source]
     if not isinstance(source, _Reactive):
         return source
-    alone = isinstance(source, (_Shallow, _ShallowReadonly)) or deep is False
-    return _watched(source, source._read if alone else lambda: _walk(source, set()))
+    depth = deep if type(deep) is int else None
+    alone = isinstance(source, (_Shallow, _ShallowReadonly)) or deep is False or depth == 0
+    return _watched(source, source._read if alone else lambda: _walk(source, set(), depth))
 
 
-def _walk(view, seen):
+def _walk(view, seen, depth):
     """What a deep watcher reads of a view: each container it holds, through
-    its own view, once, as Vue's reads each property of a reactive object."""
+    its own view, once, down to `depth` levels, as Vue's reads each property of
+    a reactive object."""
     if id(view._target) in seen:
         return
     seen.add(id(view._target))
     view._read()
+    if depth == 1:
+        return
     for one in view.values() if isinstance(view._target, dict) else view:
         if isinstance(one, _Reactive):
-            _walk(one, seen)
+            _walk(one, seen, None if depth is None else depth - 1)
 
 
 def to_raw(value):

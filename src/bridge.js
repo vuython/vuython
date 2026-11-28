@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { host as runtime, lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackAlone, unsubscribe, writeAttr, NONE } from 'bryntime';
+import { host as runtime, lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, writeAttr, MARKS, NONE } from 'bryntime';
 import { host as brylters, helpers } from 'brylters';
 
 export { withNamespace, pyError, jsCall, pythonModule } from 'bryntime';
@@ -151,19 +151,35 @@ function subscriber(start) {
 runtime.name = 'vuython';
 runtime.subscriber = subscriber;
 
-// What a view of `vue.py` reads a container through: told of a change of the
-// container alone, nothing under it, as Svelthon follows a keyed row, so that
-// a change of one row wakes its readers and not every reader of the whole.
-function followAlone(value) {
+// A ref of Vue's that its readers read a container through, told of what
+// `follow` signs it onto.
+function followed(value, follow) {
     let wake = () => {};
-    const bump = () => wake();
 
-    trackAlone(value, bump, []);
+    follow(() => wake());
     return Vue.customRef((read, trigger) => {
         wake = trigger;
         return { get: () => (read(), value), set() {} };
     });
 }
+
+// What a view of `vue.py` reads a container through: told of a change of the
+// container alone, nothing under it, as Svelthon follows a keyed row, so that
+// a change of one row wakes its readers and not every reader of the whole:
+// its own changes, as Svelthon's rows follow theirs (`trackOwns`).
+const followAlone = (value) =>
+    followed(value, (bump) => {
+        const marker = MARKS.get(value) ?? mark(value, false);
+
+        if (marker !== undefined) {
+            marker.held = value;
+            trackOwns(new Set([marker]), bump);
+        }
+    });
+
+// And what a view reads all of, its repr or an `==`: told of a change anywhere
+// under it, as Svelthon follows what reads everything (`track`).
+const followWhole = (value) => followed(value, (bump) => track(value, bump, []));
 
 // Vue's options of a watcher, all of them, under their Python names:
 // `watch(items, show, deep=True)`, a hook a Python function.
@@ -223,6 +239,7 @@ const customRef = (factory) =>
 const api = {
     ref,
     _follow_alone: followAlone,
+    _follow_whole: followWhole,
     shallow_ref: (value = NONE) => Vue.shallowRef(value),
     trigger_ref: (value) => Vue.triggerRef(value),
     custom_ref: customRef,
