@@ -152,14 +152,31 @@ runtime.name = 'vuython';
 runtime.subscriber = subscriber;
 
 // A ref of Vue's that its readers read a container through, told of what
-// `follow` signs it onto.
+// `follow` signs it onto, from its first read, for as long as the component
+// that read it lives, as a ref's subscriptions: given back when it unmounts,
+// the other readers of a view they share woken to read it again, and signed
+// again by the first of them. Read outside every component, a store's, kept.
 function followed(value, follow) {
     let wake = () => {};
+    let off = null;
 
-    follow(() => wake());
+    const sign = () => {
+        const scope = Vue.getCurrentScope() ?? Vue.getCurrentInstance()?.scope;
+
+        if (scope?.active === false) return;
+        off = follow(() => wake());
+        scope?.run(() =>
+            Vue.onScopeDispose(() => {
+                off();
+                off = null;
+                wake();
+            })
+        );
+    };
+
     return Vue.customRef((read, trigger) => {
         wake = trigger;
-        return { get: () => (read(), value), set() {} };
+        return { get: () => (off ?? sign(), read(), value), set() {} };
     });
 }
 
@@ -171,15 +188,23 @@ const followAlone = (value) =>
     followed(value, (bump) => {
         const marker = MARKS.get(value) ?? mark(value, false);
 
-        if (marker !== undefined) {
-            marker.held = value;
-            trackOwns(new Set([marker]), bump);
-        }
+        if (marker === undefined) return () => {};
+        marker.held = value;
+
+        const signed = trackOwns(new Set([marker]), bump);
+
+        return () => trackOwns(new Set(), bump, signed);
     });
 
 // And what a view reads all of, its repr or an `==`: told of a change anywhere
 // under it, as Svelthon follows what reads everything (`track`).
-const followWhole = (value) => followed(value, (bump) => track(value, bump, []));
+const followWhole = (value) =>
+    followed(value, (bump) => {
+        const owner = [];
+
+        track(value, bump, owner);
+        return () => unsubscribe(owner);
+    });
 
 // Vue's options of a watcher, all of them, under their Python names:
 // `watch(items, show, deep=True)`, a hook a Python function.
