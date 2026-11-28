@@ -134,7 +134,7 @@ describe('a template of Python', () => {
         const { python } = vueOf(component('{# one\n   two #}\n{% if xs %}<p>{{ xs[0] }}</p>{% endif %}'), 'Shelf.vue');
 
         // `{% if xs %}` is on the 8th line of the `.vue`.
-        expect(python.split('\n').findIndex((line) => line.includes('_vy_truth(_vy_unref(xs))')) + 1).toBe(8);
+        expect(python.split('\n').findIndex((line) => line.includes('_vy_truth((_vy_unref(xs)))')) + 1).toBe(8);
     });
 
     it('keeps each line of the .vue past tags of Jinja on several lines', () => {

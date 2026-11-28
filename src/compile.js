@@ -396,14 +396,17 @@ function templateFunctions(template, script, source) {
         }
         const params = kind === 'handler' ? ['event', ...scope] : scope;
         const head = `def ${name}(${params.join(', ')}):`;
+        // The expression grouped as Python reads it alone: `1, 2` one tuple,
+        // not two arguments of the call that wraps it.
+        const value = (text) => (wrap ? `${wrap}((${text}))` : `(${text})`);
         const def =
             kind === 'handler'
                 ? `${head}\n${indent(handlerBody(code, line))}`
                 : kind === 'model'
-                  ? `${head}\n${indent(`def _vy_get():\n    return ${wrap}(\n${code}\n    )\ndef _vy_put(_vy_value):\n    ${code.trim()} = _vy_value\nreturn _vy_lens(_vy_get, _vy_put)`)}`
+                  ? `${head}\n${indent(`def _vy_get():\n    return (\n${code}\n    )\ndef _vy_put(_vy_value):\n    ${code.trim()} = _vy_value\nreturn _vy_lens(_vy_get, _vy_put)`)}`
                   : code.includes('\n')
-                    ? `${head}\n${indent(`return ${wrap}(\n${code}\n)`)}`
-                    : `${head} return ${wrap}(${code})`;
+                    ? `${head}\n${indent(`return ${value(`\n${code}\n`)}`)}`
+                    : `${head} return ${value(code)}`;
 
         // The dots the author wrote find a key as well as an attribute, as
         // Svelthon's do, before the setup's own names are written in.
@@ -679,15 +682,15 @@ const vueSyntax = (nodes) =>
             if (node.kind === 'print') return `{{ ${node.code} }}`;
             // `{% raw %}`: its `{{` shown as text.
             if (node.kind === 'raw') return node.text.replace(/\{\{/g, "{{ '{{' }}");
-            if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text(${one.code})` : pyString(decoded(one.text)))).join(' + '));
+            if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text((${one.code}))` : pyString(decoded(one.text)))).join(' + '));
             if (node.kind === 'for') {
                 // Jinja's `{% else %}` of a loop, shown when it walks nothing:
                 // the values read once for both and walked once, as Jinja
                 // walks them, held by a loop of one turn around them.
                 const values = node.empty ? '_vy_values' : node.iter;
                 const { key, rest } = hoistKey(vueSyntax(node.children));
-                const each = node.loop ? `[${node.target}, loop] in _vy_loops(${values})` : `${node.target} in ${values}`;
-                const held = node.empty ? `<template ${attribute('v-for', `_vy_values in [_vy_each(${node.iter})]`)}>` : '';
+                const each = node.loop ? `[${node.target}, loop] in _vy_loops((${values}))` : `${node.target} in ${values}`;
+                const held = node.empty ? `<template ${attribute('v-for', `_vy_values in [_vy_each((${node.iter}))]`)}>` : '';
                 const opening = `${held}<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>`;
                 const loop = `${opening}${kept(node.lines, opening)}${rest}</template>`;
 

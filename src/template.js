@@ -157,7 +157,7 @@ export function readTemplate(text, { name = 'template', source = '', line: first
             const [test] = keyword(iter, 'if');
 
             if (test !== undefined && ![...keyword(iter, 'else', test)].length) {
-                iter = `[(${names}) for ${names} in ${iter.slice(0, test)} if ${iter.slice(test + 'if'.length)}]`;
+                iter = `[(${names}) for ${names} in (${iter.slice(0, test)}) if ${iter.slice(test + 'if'.length)}]`;
             }
 
             const node = { kind: 'for', target: loopTarget(names), iter, children: [], empty: null, at, lines, bodyAt: end };
