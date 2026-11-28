@@ -388,6 +388,18 @@ function each(value) {
     return walked.get(value);
 }
 
+// What the page is handed of an object of Python's read through `vue.py`'s
+// views first, `shown`, which `vue.py` hands over as it loads.
+let shown = (value) => value;
+
+// A value as the page's attributes take it: a string, a number, a boolean as
+// it is, with nothing of Python's to read.
+const plain = (value) => (value === NONE ? undefined : plainData(typeof value === 'object' ? shown(value) : value));
+
+// What Vue spreads of a mapping, `v-bind="attrs"`, `v-on="listeners"`: its
+// entries as Python's `dict()` reads them, a view's through its own reads.
+const entries = (table) => pyEntries($B.is_dict(table) ? table : _b_.dict.$factory(table));
+
 // The template's own: a ref read as its value, what `{{ }}` shows, a value
 // as the page's attributes take it, Python's truth, what a loop walks, and
 // the dot that finds a key as well as an attribute.
@@ -396,14 +408,22 @@ registerModule('_vuython', {
     text,
     read_attr: readAttr,
     write_attr: writeAttr,
-    plain: (value) => (value === NONE ? undefined : plainData(value)),
+    plain,
+    shows(fn) {
+        shown = (value) => call(fn, value);
+    },
     truth: (value) => $B.$bool(value),
     each,
     given,
     handle: (fn, event) => pyHandler(fn)(event),
+    // `v-bind="attrs"` on a component, its props as Python holds them, its
+    // class and style as the page takes them, in an object of its own at
+    // each render, which Vue compares with the one before, as it copies a
+    // reactive object it spreads.
+    spread: (table) => Object.fromEntries(entries(table).map(([key, value]) => [key, key === 'class' || key === 'style' ? plain(value) : value])),
     // `v-on="listeners"`, a dict of events: Vue's object of their handlers,
     // a list of them, `{"click": [choose, label]}`, each called.
-    listeners: (table) => Object.fromEntries(pyEntries(table).map(([key, fn]) => [key, Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn)])),
+    listeners: (table) => Object.fromEntries(entries(table).map(([key, fn]) => [key, Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn)])),
     // A model's `get` and `set`, `define_model("label", get=lambda value: …)`,
     // made in the setup they read, handed to its model.
     through(...args) {

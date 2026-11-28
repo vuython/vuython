@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, reactive } from 'vue'
 import GreetingJs from './GreetingJs.vue'
 import StepperJs from './StepperJs.vue'
 import PanelJs from './PanelJs.vue'
@@ -9,10 +9,27 @@ const label = ref('Steps')
 const n = ref(2)
 const word = ref('fig')
 const panel = ref(null)
+const fruit = reactive({ name: 'plum', class: { kept: true } })
+const held = ref({ name: 'fig' })
+const attributes = reactive({ title: 'pear' })
+const classes = reactive({ on: true, off: false })
+const base = reactive({ color: 'red' })
+const over = reactive({ width: '1px' })
 
 function togglePanel() {
   panel.value.toggle()
 }
+
+function ripen() {
+  fruit.name = 'lime'
+  fruit.class.dropped = true
+  held.value.name = 'date'
+  attributes.title = 'apple'
+  classes.off = true
+  over.width = '2px'
+}
+
+const listeners = reactive({ click: ripen })
 </script>
 
 <template>
@@ -27,4 +44,8 @@ function togglePanel() {
   <p>{{ panel && panel.opened ? 'parent sees open' : 'parent sees closed' }}</p>
   <LabelledJs />
   <LabelledJs name="fig" first-name="bob" other="fig" word="f1g" />
+  <LabelledJs v-bind="fruit" />
+  <LabelledJs v-bind="held" />
+  <p class="spread" v-bind="attributes" :class="classes" :style="[base, over]">spread</p>
+  <button v-on="listeners">Ripen</button>
 </template>

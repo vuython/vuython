@@ -3,7 +3,7 @@ dict that Vue follows as it follows its own reactive objects."""
 
 # Brython's loop, which runs the coroutine an async callback hands back.
 from browser import aio, window  # noqa: F401
-from _vuython import each as _each
+from _vuython import each as _each, shows as _shows
 from _vue import (
     _follow_alone,
     _follow_whole,
@@ -485,6 +485,22 @@ def _readonly_view(value):
 def _unview(value):
     """The container a view follows, what a prop's type is checked on."""
     return value._target if isinstance(value, _Reactive) else value
+
+
+def _shown(value):
+    """What the page is handed of a value, an attribute's, a class's or a
+    style's: a view, the container it follows, read all of, as Vue reads
+    through a reactive object it shows; within a list or a dict, each so."""
+    if isinstance(value, _Reactive):
+        return value._whole()
+    if isinstance(value, (list, tuple)):
+        return [_shown(one) for one in value]
+    if isinstance(value, dict):
+        return {key: _shown(one) for key, one in value.items()}
+    return value
+
+
+_shows(_shown)
 
 
 class _Loop:

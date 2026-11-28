@@ -33,7 +33,7 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 
 // The helpers the template's functions call, imported once.
 const HELPERS = [
-    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, listeners as _vy_listeners, through as _vy_through',
+    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, spread as _vy_spread, listeners as _vy_listeners, through as _vy_through',
     'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
     'from vue import is_ref as _vy_is_ref, _unview as _vy_unview, _loops as _vy_loops'
 ].join('\n');
@@ -618,9 +618,9 @@ function templateFunctions(template, script, source) {
             } else if (prop.name === 'bind') {
                 // An element's attribute as the page takes it; a component's
                 // prop as Python holds it, the same object, which the child
-                // follows.
+                // follows; a component's props spread, `v-bind="attrs"`.
                 const plain = !component || ['class', 'style'].includes(prop.arg?.content);
-                const call = make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : '', line });
+                const call = make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : prop.arg ? '' : '_vy_spread', line });
 
                 edits.push({ ...at, text: short ? `="${call}"` : call });
             } else if (['if', 'else-if', 'show'].includes(prop.name)) {
