@@ -33,7 +33,7 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 
 // The helpers the template's functions call, imported once.
 const HELPERS = [
-    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens',
+    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens, listeners as _vy_listeners',
     'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
     'from vue import is_ref as _vy_is_ref, _unview as _vy_unview, _loops as _vy_loops'
 ].join('\n');
@@ -503,7 +503,10 @@ function templateFunctions(template, script, source) {
             const code = prop.exp.content;
             const line = prop.exp.loc.start.line;
 
-            if (prop.name === 'on') {
+            if (prop.name === 'on' && !prop.arg) {
+                // `v-on="listeners"`: a dict of events and their handlers.
+                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_listeners', line }) });
+            } else if (prop.name === 'on') {
                 edits.push({ ...at, text: make({ kind: 'handler', code, scope: inner, line }) });
             } else if (prop.name === 'model') {
                 edits.push({ ...at, text: make({ kind: 'model', code, scope: inner, line }) });

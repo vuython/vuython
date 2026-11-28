@@ -16,11 +16,19 @@ def swap():
 
 def add():
     count.value += 1
+
+
+listeners = {"click": add}
+attributes = {"title": "bound", "data-kind": "plain"}
+listed = {"items": [{"id": 2, "name": "fig"}]}
 </script>
 
 <template>
   <button class="target" :[attribute_name]="'hello'" @[event_name]="add">{{ count }}</button>
   <button class="swap" @click="swap">swap</button>
+  <button class="listened" v-on="listeners">{{ count }}</button>
+  <span v-bind="attributes">bound</span>
+  <Items v-bind="listed"></Items>
   <Items :items="[{'id': 1, 'name': 'pear'}]">
     <template #[slot_name]="slotted"><i>{{ sorted(slotted) }}</i></template>
   </Items>

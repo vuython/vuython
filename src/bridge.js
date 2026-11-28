@@ -359,6 +359,8 @@ registerModule('_vuython', {
     truth: (value) => $B.$bool(value),
     each,
     handle: (fn, event) => pyHandler(fn)(event),
+    // `v-on="listeners"`, a dict of events: Vue's object of their handlers.
+    listeners: (table) => Object.fromEntries(pyEntries(table).map(([key, fn]) => [key, pyHandler(fn)])),
     // What a `v-model` reads and writes, an expression of Python's: Vue
     // assigns its `.value`, `selected["r"] = value` run by `put`.
     lens: (get, put) => ({
