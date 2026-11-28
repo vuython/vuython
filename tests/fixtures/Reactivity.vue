@@ -198,6 +198,17 @@ watch(short_first, on_short, deep=3)
 def near_change():
     long_first["near"]["child"]["n"] += 1
     short_first["near"]["child"]["n"] += 1
+
+
+shared = {"n": 1}
+holding = reactive({"shared": shared})
+same = [
+    reactive(shared) is reactive(shared), holding["shared"] is reactive(shared),
+    readonly(shared) is readonly(shared), readonly(holding) is readonly(holding),
+    readonly(holding)["shared"] is readonly(reactive(shared)), is_reactive(readonly(holding)["shared"]),
+    shallow_reactive(shared) is shallow_reactive(shared), shallow_readonly(shared) is shallow_readonly(shared),
+    readonly(shared) is not readonly(reactive(shared)), shallow_reactive(shared) is not reactive(shared),
+]
 </script>
 
 <template>
@@ -230,4 +241,5 @@ def near_change():
   <p class="getter">{{ got }}</p>
   <p class="paths">{{ long_count }}/{{ short_count }}</p>
   <button @click="near_change">near change</button>
+  <p class="same">{{ ', '.join(str(one) for one in same) }}</p>
 </template>

@@ -229,7 +229,7 @@ class _Readonly(_Reactive):
         object.__setattr__(self, "_of_reactive", of_reactive)
 
     def _held(self, value):
-        return _readonly_view(value)
+        return _readonly_view(value, self._of_reactive)
 
     def __getattr__(self, name):
         if name in _WRITES:
@@ -254,11 +254,12 @@ _CONTAINERS = (list, dict)
 
 
 def reactive(target):
-    """Vue's reactive() of a list or a dict: the container, followed; a view,
-    and what mark_raw() marked, as it is, as Vue hands them back."""
+    """Vue's reactive() of a list or a dict: the container, followed, through
+    the same view at each call; a view, and what mark_raw() marked, as it is, as
+    Vue hands them back."""
     if isinstance(target, _Reactive) or _is_raw(target):
         return target
-    return _Reactive(target)
+    return _view(target) if isinstance(target, _CONTAINERS) else _Reactive(target)
 
 
 def shallow_reactive(target):
@@ -266,7 +267,7 @@ def shallow_reactive(target):
     followed alone, what it holds as it is; Vue's own of anything else."""
     if isinstance(target, _Reactive) or _is_raw(target):
         return target
-    return _Shallow(target) if isinstance(target, _CONTAINERS) else _shallow_reactive(target)
+    return _one(_Shallow, target) if isinstance(target, _CONTAINERS) else _shallow_reactive(target)
 
 
 def readonly(target):
@@ -274,19 +275,19 @@ def readonly(target):
     view that reads as reactive() does and writes nothing; Vue's own of
     anything else."""
     if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
-        return _Readonly(target._target, True)
+        return _one(_Readonly, target._target, True)
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
-    return _Readonly(target) if isinstance(target, _CONTAINERS) else _readonly(target)
+    return _readonly_view(target) if isinstance(target, _CONTAINERS) else _readonly(target)
 
 
 def shallow_readonly(target):
     """Vue's shallowReadonly(): the container read-only, what it holds as it is."""
     if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
-        return _ShallowReadonly(target._target, True)
+        return _one(_ShallowReadonly, target._target, True)
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
-    return _ShallowReadonly(target) if isinstance(target, _CONTAINERS) else _shallow_readonly(target)
+    return _one(_ShallowReadonly, target, False) if isinstance(target, _CONTAINERS) else _shallow_readonly(target)
 
 
 def is_reactive(value):
@@ -390,9 +391,18 @@ def to_refs(value):
     return [to_ref(value, index) for index in range(len(value._target))]
 
 
-# One view of a container, wherever it is read.
+# The views of a container, one of each kind, wherever it is read, as Vue keeps
+# one proxy of each kind of an object.
 _views = window.WeakMap.new()
-_readonly_views = window.WeakMap.new()
+
+
+def _one(kind, target, *args):
+    if not _views.has(target):
+        _views.set(target, {})
+    kinds = _views.get(target)
+    if (kind, args) not in kinds:
+        kinds[kind, args] = kind(target, *args)
+    return kinds[kind, args]
 
 
 def _view(value):
@@ -400,18 +410,15 @@ def _view(value):
     at every read, as Vue hands the same proxy of a reactive object's child."""
     if not isinstance(value, _CONTAINERS) or _is_raw(value):
         return value
-    if not _views.has(value):
-        _views.set(value, _Reactive(value))
-    return _views.get(value)
+    return _one(_Reactive, value)
 
 
-def _readonly_view(value):
-    """A list or a dict read out of a readonly() view: read-only too."""
+def _readonly_view(value, of_reactive=False):
+    """A list or a dict read out of a readonly() view: read-only too, of a
+    view of reactive() when the view is."""
     if not isinstance(value, _CONTAINERS) or _is_raw(value):
         return value
-    if not _readonly_views.has(value):
-        _readonly_views.set(value, _Readonly(value))
-    return _readonly_views.get(value)
+    return _one(_Readonly, value, of_reactive)
 
 
 def _unview(value):

@@ -59,7 +59,7 @@ it("gives a view's subscriptions back when the components that read it unmount, 
     const second = mounted();
 
     await nextTick();
-    expect(signed()).toEqual(['2/0', '0/1']);
+    expect(signed()).toEqual(['1/0', '0/1']);
     first.app.unmount();
     await nextTick();
     expect(signed()).toEqual(['1/0', '0/1']);

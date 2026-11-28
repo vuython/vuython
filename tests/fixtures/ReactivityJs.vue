@@ -167,6 +167,16 @@ function nearChange() {
   longFirst.near.child.n += 1
   shortFirst.near.child.n += 1
 }
+
+const shared = { n: 1 }
+const holding = reactive({ shared })
+const same = [
+  reactive(shared) === reactive(shared), holding.shared === reactive(shared),
+  readonly(shared) === readonly(shared), readonly(holding) === readonly(holding),
+  readonly(holding).shared === readonly(reactive(shared)), isReactive(readonly(holding).shared),
+  shallowReactive(shared) === shallowReactive(shared), shallowReadonly(shared) === shallowReadonly(shared),
+  readonly(shared) !== readonly(reactive(shared)), shallowReactive(shared) !== reactive(shared)
+]
 </script>
 
 <template>
@@ -199,4 +209,5 @@ function nearChange() {
   <p class="getter">{{ got }}</p>
   <p class="paths">{{ longCount }}/{{ shortCount }}</p>
   <button @click="nearChange">near change</button>
+  <p class="same">{{ same.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>
