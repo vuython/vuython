@@ -431,6 +431,10 @@ js_same = js_state is reactive(raw_js)
 
 def js_change():
     js_state["label"] = "apple"
+
+
+ref_rows = reactive([ref("pear")])
+ref_plain = {"id": ref("fig")}
 </script>
 
 <template>
@@ -485,4 +489,5 @@ def js_change():
   <button @click="raise_level">raise level</button>
   <p class="js-state">{{ js_same }} {{ js_state["label"] }} {{ js_state.label }} {{ is_reactive(js_state) }}</p>
   <button @click="js_change">js change</button>
+  <p class="shown">{{ ref_rows[0] }} {{ ref_plain["id"] }} <span v-text="ref_rows[0]"></span></p>
 </template>

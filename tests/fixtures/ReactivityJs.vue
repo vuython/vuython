@@ -348,6 +348,9 @@ const jsSame = jsState === reactive(rawJs)
 function jsChange() {
   jsState.label = 'apple'
 }
+
+const refRows = reactive([ref('pear')])
+const refPlain = { id: ref('fig') }
 </script>
 
 <template>
@@ -402,4 +405,5 @@ function jsChange() {
   <button @click="raiseLevel">raise level</button>
   <p class="js-state">{{ jsSame ? 'True' : 'False' }} {{ jsState.label }} {{ jsState.label }} {{ isReactive(jsState) ? 'True' : 'False' }}</p>
   <button @click="jsChange">js change</button>
+  <p class="shown">{{ refRows[0] }} {{ refPlain.id }} <span v-text="refRows[0]"></span></p>
 </template>

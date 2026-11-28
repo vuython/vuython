@@ -383,8 +383,9 @@ const api = {
 // Python writes better itself, `reactive()`.
 registerModule('_vue', api);
 
-// What `{{ }}` shows of a value: Python's text, nothing for None.
-const text = (value) => (value === NONE || value === undefined || value === null ? '' : typeof value === 'string' ? value : pyStr(value));
+// What `{{ }}` shows of a value: Python's text, nothing for None; of a ref,
+// what it holds, as Vue shows one.
+const text = (value) => (value === NONE || value === undefined || value === null ? '' : typeof value === 'string' ? value : Vue.isRef(value) ? text(value.value) : pyStr(value));
 
 // Brylters' filters, `{{ slugify(title) }}`, starting from the text the
 // template shows of a value, as every filter of a template does.
