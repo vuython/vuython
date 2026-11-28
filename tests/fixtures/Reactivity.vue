@@ -175,6 +175,29 @@ watch(lambda: nested["child"], on_got, deep=1)
 watch(shallow_ref(nested), on_got, deep=True)
 watch(ref(nested), on_got, deep=True)
 watch(computed(lambda: nested), on_got, deep=True)
+one = {"child": {"n": 0}}
+two = {"child": {"n": 0}}
+long_first = reactive({"via": {"shared": one}, "near": one})
+short_first = reactive({"near": two, "via": {"shared": two}})
+long_count = ref(0)
+short_count = ref(0)
+
+
+def on_long(*_):
+    long_count.value += 1
+
+
+def on_short(*_):
+    short_count.value += 1
+
+
+watch(long_first, on_long, deep=3)
+watch(short_first, on_short, deep=3)
+
+
+def near_change():
+    long_first["near"]["child"]["n"] += 1
+    short_first["near"]["child"]["n"] += 1
 </script>
 
 <template>
@@ -205,4 +228,6 @@ watch(computed(lambda: nested), on_got, deep=True)
   <button @click="nested_field">nested field</button>
   <button @click="nested_child">nested child</button>
   <p class="getter">{{ got }}</p>
+  <p class="paths">{{ long_count }}/{{ short_count }}</p>
+  <button @click="near_change">near change</button>
 </template>

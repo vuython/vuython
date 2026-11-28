@@ -317,11 +317,11 @@ def watch(source, callback, **options):
 def _sourced(source, deep):
     if isinstance(source, (list, tuple)):
         return [_sourced(one, deep) for one in source]
-    depth = deep if type(deep) is int else None
+    depth = deep if type(deep) is int else float("inf")
     if not isinstance(source, _Reactive):
         return _walked(source, depth) if deep and (is_ref(source) or callable(source)) else source
     alone = isinstance(source, (_Shallow, _ShallowReadonly)) or deep is False or depth == 0
-    return _watched(source, source._read if alone else lambda: _walk(source, set(), depth))
+    return _watched(source, source._read if alone else lambda: _walk(source, {}, depth))
 
 
 def _walked(source, depth):
@@ -331,7 +331,7 @@ def _walked(source, depth):
     def read():
         value = source.value if is_ref(source) else source()
         if isinstance(value, _Reactive):
-            _walk(value, set(), depth)
+            _walk(value, {}, depth)
         return value
 
     return read
@@ -339,17 +339,18 @@ def _walked(source, depth):
 
 def _walk(view, seen, depth):
     """What a deep watcher reads of a view: each container it holds, through
-    its own view, once, down to `depth` levels, as Vue's reads each property of
-    a reactive object."""
-    if id(view._target) in seen:
+    its own view, down to `depth` levels, again when a path leaves it more of
+    them than the one before, as Vue's reads each property of a reactive
+    object."""
+    if seen.get(id(view._target), 0) >= depth:
         return
-    seen.add(id(view._target))
+    seen[id(view._target)] = depth
     view._read()
     if depth == 1:
         return
     for one in view.values() if isinstance(view._target, dict) else view:
         if isinstance(one, _Reactive):
-            _walk(one, seen, None if depth is None else depth - 1)
+            _walk(one, seen, depth - 1)
 
 
 def to_raw(value):

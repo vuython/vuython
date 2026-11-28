@@ -149,6 +149,24 @@ watch(() => nested.child, onGot, { deep: 1 })
 watch(shallowRef(nested), onGot, { deep: true })
 watch(ref(nested), onGot, { deep: true })
 watch(computed(() => nested), onGot, { deep: true })
+const one = { child: { n: 0 } }
+const two = { child: { n: 0 } }
+const longFirst = reactive({ via: { shared: one }, near: one })
+const shortFirst = reactive({ near: two, via: { shared: two } })
+const longCount = ref(0)
+const shortCount = ref(0)
+
+watch(longFirst, () => {
+  longCount.value += 1
+}, { deep: 3 })
+watch(shortFirst, () => {
+  shortCount.value += 1
+}, { deep: 3 })
+
+function nearChange() {
+  longFirst.near.child.n += 1
+  shortFirst.near.child.n += 1
+}
 </script>
 
 <template>
@@ -179,4 +197,6 @@ watch(computed(() => nested), onGot, { deep: true })
   <button @click="nestedField">nested field</button>
   <button @click="nestedChild">nested child</button>
   <p class="getter">{{ got }}</p>
+  <p class="paths">{{ longCount }}/{{ shortCount }}</p>
+  <button @click="nearChange">near change</button>
 </template>
