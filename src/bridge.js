@@ -246,6 +246,29 @@ const source = (value) => {
 // An object of JavaScript's own, which Vue makes a proxy of.
 const ownObject = (value) => value !== null && typeof value === 'object' && ownedByJavascript(value);
 
+// Vue's traverse(), which `vue` does not hand on, as Vue 3.5 writes it: what
+// a deep watcher reads of an object, down to `depth` levels.
+const typeString = (value) => Object.prototype.toString.call(value);
+
+function traverse(value, depth = Infinity, seen) {
+    if (depth <= 0 || value === null || typeof value !== 'object' || value.__v_skip) return value;
+    seen = seen || new Map();
+    if ((seen.get(value) || 0) >= depth) return value;
+    seen.set(value, depth);
+    depth--;
+    if (Vue.isRef(value)) {
+        traverse(value.value, depth, seen);
+    } else if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) traverse(value[i], depth, seen);
+    } else if (typeString(value) === '[object Set]' || typeString(value) === '[object Map]') {
+        value.forEach((one) => traverse(one, depth, seen));
+    } else if (typeString(value) === '[object Object]') {
+        for (const key in value) traverse(value[key], depth, seen);
+        for (const key of Object.getOwnPropertySymbols(value)) if (Object.prototype.propertyIsEnumerable.call(value, key)) traverse(value[key], depth, seen);
+    }
+    return value;
+}
+
 // The views `vue.py` makes, each with the container it follows; those of
 // reactive() apart.
 const VIEWS = new WeakMap();
@@ -387,6 +410,11 @@ const api = {
     },
     _unwrapped: (value, view) => (Vue.isRef(value) && $B.is_dict(VIEWS.get(view)) ? value.value : value),
     _readonly_child: (value) => (ownObject(value) && !Vue.isRef(value) ? Vue.readonly(value) : value),
+    // What a deep watcher reads of an object of JavaScript's own a view
+    // holds, by Vue's own walk, down to the levels left.
+    _traverse(value, depth) {
+        if (ownObject(value)) traverse(value, Number(depth));
+    },
     _is_slice: (value) => $B.get_class(value) === _b_.slice,
     // A value written into a container, as a view of reactive() stores it;
     // over a ref a dict holds, if it is no ref, not written, the ref handed

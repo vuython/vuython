@@ -493,6 +493,29 @@ def mixed_change():
     assigned["child"].label = "apple"
 
 
+shallow_native = js.Object.new()
+shallow_native.label = "pear"
+native_child = shallow_reactive(shallow_native)
+js_parent = reactive({"child": native_child})
+js_hits = reactive([0, 0, 0])
+
+
+def js_counting(at):
+    def count(*_):
+        js_hits[at] += 1
+
+    return count
+
+
+watch(js_parent, js_counting(0), deep=1, flush="sync")
+watch(js_parent, js_counting(1), deep=2, flush="sync")
+watch(js_parent, js_counting(2), deep=True, flush="sync")
+
+
+def native_relabel():
+    native_child.label = "apple"
+
+
 slice_flags = [type(sliced) is list, is_readonly(sliced[1]), is_reactive(reactive(["a", ["b"]])[:]), is_reactive(reactive(["a", ["b"]])[:][1])]
 
 
@@ -565,5 +588,7 @@ def stored_flags():
   <button @click="relabel">relabel</button>
   <p class="mixed">{{ mixed_labels }}</p>
   <button @click="mixed_change">mixed change</button>
+  <p class="js-watched">{{ js_parent["child"].label }}:{{ js_hits[0] }}/{{ js_hits[1] }}/{{ js_hits[2] }}</p>
+  <button @click="native_relabel">native relabel</button>
   <p class="sliced">{{ locked_rows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ ', '.join(str(one) for one in slice_flags) }}</p>
 </template>

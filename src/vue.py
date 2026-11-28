@@ -66,6 +66,7 @@ from _vue import (
     _child,
     _unwrapped,
     _readonly_child,
+    _traverse,
 )
 
 __all__ = [
@@ -463,9 +464,10 @@ _WALKED = (list, tuple, set, frozenset, dict)
 def _walk(value, seen, depth):
     """What a deep watcher reads of what it watches, down to `depth` levels, as
     Vue's traverse() reads: a view, through its own reads, and what it holds; a
-    ref's value; what a container holds, unless mark_raw() marked it. Each
-    again when a path leaves it more levels than the one before: a view by
-    itself, as Vue keeps a proxy apart from another of the same object."""
+    ref's value; what a container holds, unless mark_raw() marked it; an
+    object of JavaScript's own, by Vue's traverse() itself. Each again when a
+    path leaves it more levels than the one before: a view by itself, as Vue
+    keeps a proxy apart from another of the same object."""
     if depth <= 0:
         return
     if isinstance(value, _Reactive):
@@ -475,6 +477,7 @@ def _walk(value, seen, depth):
     elif is_ref(value):
         target = None
     else:
+        _traverse(value, depth)
         return
     if seen.get(id(value), 0) >= depth:
         return

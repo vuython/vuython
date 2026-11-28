@@ -396,6 +396,23 @@ function mixedChange() {
   assigned.child.label = 'apple'
 }
 
+const shallowNative = {}
+shallowNative.label = 'pear'
+const nativeChild = shallowReactive(shallowNative)
+const jsParent = reactive({ child: nativeChild })
+const jsHits = reactive([0, 0, 0])
+const jsCounting = (at) => () => {
+  jsHits[at] += 1
+}
+
+watch(jsParent, jsCounting(0), { deep: 1, flush: 'sync' })
+watch(jsParent, jsCounting(1), { deep: 2, flush: 'sync' })
+watch(jsParent, jsCounting(2), { deep: true, flush: 'sync' })
+
+function nativeRelabel() {
+  nativeChild.label = 'apple'
+}
+
 const lockedRows = readonly(['pear', ['fig']])
 const sliced = lockedRows.slice()
 const copied = [...lockedRows]
@@ -473,5 +490,7 @@ function storedFlags() {
   <button @click="relabel">relabel</button>
   <p class="mixed">{{ mixedLabels }}</p>
   <button @click="mixedChange">mixed change</button>
+  <p class="js-watched">{{ jsParent.child.label }}:{{ jsHits[0] }}/{{ jsHits[1] }}/{{ jsHits[2] }}</p>
+  <button @click="nativeRelabel">native relabel</button>
   <p class="sliced">{{ lockedRows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ sliceFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>
