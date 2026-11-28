@@ -30,6 +30,15 @@ describe('a template of Python', () => {
         expect(() => vueOf(component(template), 'Shelf.vue')).toThrow(message);
     });
 
+    it("refuses a prop's default or check that reads a name of the setup, which runs after it, as Vue does", () => {
+        const declaring = (options) => `<script setup lang="py">\ndef guest():\n    return "Guest"\n\n\nprops = define_props({"title": ${options}})\n</script>\n\n<template><p>{{ title }}</p></template>\n`;
+
+        expect(() => vueOf(declaring('{"type": str, "default": guest}'), 'Card.vue')).toThrow(
+            'vuython — define_props() runs before the setup does: it reads guest, which the setup binds; import it from a module instead (Card.vue:6)'
+        );
+        expect(() => vueOf(declaring('{"type": str, "validator": lambda guest: guest != ""}'), 'Card.vue')).not.toThrow();
+    });
+
     it("says a script's SyntaxError at its line of the .vue", () => {
         expect(() => vueOf('<script setup lang="py">\nxs = [1]\nys = [\n</script>\n\n<template><p>{{ xs }}</p></template>\n', 'Shelf.vue')).toThrow(
             /^vuython — SyntaxError: .+ \(Shelf\.vue:3\)$/

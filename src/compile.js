@@ -101,6 +101,31 @@ function walk(node, visit) {
     for (const key of Object.keys(node)) if (key !== 'ctx') walk(node[key], visit);
 }
 
+// Each name an expression holds, `named` handed it with the names a lambda's
+// parameters and a comprehension's targets bind around it, their own: the
+// same name outside them is another, `amount + sum(amount for amount in xs)`.
+function visitNames(node, shadowed, named) {
+    if (Array.isArray(node)) return node.forEach((one) => visitNames(one, shadowed, named));
+    if (!node || typeof node !== 'object' || !isNode(node)) return;
+    if (is(node, 'Lambda')) {
+        const { posonlyargs, args, kwonlyargs, vararg, kwarg, defaults, kw_defaults } = node.args;
+        const params = [...posonlyargs, ...args, ...kwonlyargs, vararg, kwarg].filter(Boolean).map((one) => one.arg);
+
+        visitNames([...defaults, ...kw_defaults], shadowed, named);
+        return visitNames(node.body, new Set([...shadowed, ...params]), named);
+    }
+    if (is(node, 'ListComp', 'SetComp', 'DictComp', 'GeneratorExp')) {
+        const inner = new Set(shadowed);
+
+        walk(node.generators.map((one) => one.target), (one) => is(one, 'Name') && inner.add(one.id));
+        node.generators.forEach((one, at) => visitNames([at === 0 ? null : one.iter, one.target, one.ifs], inner, named));
+        visitNames(node.generators[0].iter, shadowed, named);
+        return visitNames([node.elt, node.key, node.value], inner, named);
+    }
+    if (is(node, 'Name')) return named(node, shadowed);
+    for (const key of Object.keys(node)) if (key !== 'ctx') visitNames(node[key], shadowed, named);
+}
+
 // The names statements bind, as Python's scope has them: at any depth of
 // their `if`, `for`, `while`, `with`, `try` and `match`, and a walrus's in a
 // comprehension, but not a function's, a class's or a comprehension's own.
@@ -183,7 +208,8 @@ function scriptParts(python, source, line) {
             types: !type || text(type) === 'None' ? [] : is(type, 'Tuple', 'List') ? type.elts.map(text) : [text(type)],
             default: options.default ? text(options.default) : null,
             required: options.required ? text(options.required) === 'True' : false,
-            validator: options.validator ? text(options.validator) : null
+            validator: options.validator ? text(options.validator) : null,
+            read: [options.default, options.validator].filter(Boolean)
         };
     };
     const props = (node) => {
@@ -261,6 +287,20 @@ function scriptParts(python, source, line) {
                 edits.push({ from: begin(value), to: begin(value.args[0]), text: '_vy_exposed = (' });
             }
         }
+    }
+
+    // A prop's default and its check, and a model's, run before any setup does,
+    // where Vue hoists its macros: none reads a name the setup binds, which
+    // Vue refuses as well.
+    for (const [macro, declarations] of [['define_props', macros.props ?? []], ['define_model', macros.models]]) {
+        visitNames(
+            declarations.flatMap((one) => one.read),
+            new Set(),
+            (node, shadowed) => {
+                if (shadowed.has(node.id) || !bindings.has(node.id)) return;
+                throw new Error(`vuython — ${macro}() runs before the setup does: it reads ${node.id}, which the setup binds; import it from a module instead (${source}:${line + node.lineno - 1})`);
+            }
+        );
     }
 
     return { imports, components, body: edited(python, edits), bindings, imported, refs, templateRefs, macros };
@@ -376,28 +416,6 @@ function templateFunctions(template, script, source) {
         // setup's still: `amount + sum(amount for amount in xs)`.
         walk(tree.body[0].body, (node) => is(node, 'NamedExpr') && own.add(node.target.id));
 
-        const visit = (node, shadowed) => {
-            if (Array.isArray(node)) return node.forEach((one) => visit(one, shadowed));
-            if (!node || typeof node !== 'object' || !isNode(node)) return;
-            if (is(node, 'Lambda')) {
-                const { posonlyargs, args, kwonlyargs, vararg, kwarg, defaults, kw_defaults } = node.args;
-                const params = [...posonlyargs, ...args, ...kwonlyargs, vararg, kwarg].filter(Boolean).map((one) => one.arg);
-
-                visit([...defaults, ...kw_defaults], shadowed);
-                return visit(node.body, new Set([...shadowed, ...params]));
-            }
-            if (is(node, 'ListComp', 'SetComp', 'DictComp', 'GeneratorExp')) {
-                const inner = new Set(shadowed);
-
-                walk(node.generators.map((one) => one.target), (one) => is(one, 'Name') && inner.add(one.id));
-                node.generators.forEach((one, at) => visit([at === 0 ? null : one.iter, one.target, one.ifs], inner));
-                visit(node.generators[0].iter, shadowed);
-                return visit([node.elt, node.key, node.value], inner);
-            }
-            if (is(node, 'Name')) return named(node, shadowed);
-            for (const key of Object.keys(node)) if (key !== 'ctx') visit(node[key], shadowed);
-        };
-
         const named = (node, shadowed) => {
             if (own.has(node.id) || shadowed.has(node.id)) return;
 
@@ -416,7 +434,7 @@ function templateFunctions(template, script, source) {
             }
         };
 
-        visit(tree.body[0].body, new Set());
+        visitNames(tree.body[0].body, new Set(), named);
 
         const text = maybeRefs(edited(def, fixes), nonlocal, line);
         const names = `nonlocal ${[...nonlocal].join(', ')}\n`;
