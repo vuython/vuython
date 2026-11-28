@@ -405,6 +405,22 @@ def write_through():
     loose_label.value = "kiwi"
     listed_label.value = "date"
     fixed["label"] = "lost"
+
+
+level = ref(2)
+
+
+def retain(previous):
+    return level.value if level.value <= 3 else previous
+
+
+kept_level = computed(retain)
+kept_writable = computed({"get": lambda previous=None: level.value if level.value <= 3 else previous, "set": lambda value: None})
+first_time = computed(lambda previous: "none" if previous is None else previous)
+
+
+def raise_level():
+    level.value = 4
 </script>
 
 <template>
@@ -455,4 +471,6 @@ def write_through():
   <button @click="layer_change">layer change</button>
   <p class="through">{{ row["label"] }} {{ original }} {{ loose_label }} {{ loose }} {{ listed_label }} {{ listed_ref }} {{ fixed["label"] }} {{ is_ref(flat["label"]) }}</p>
   <button @click="write_through">write through</button>
+  <p class="previous">{{ kept_level }} {{ kept_writable }} {{ first_time }}</p>
+  <button @click="raise_level">raise level</button>
 </template>

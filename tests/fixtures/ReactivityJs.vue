@@ -329,6 +329,16 @@ function writeThrough() {
   listedLabel.value = 'date'
   fixed.label = 'lost'
 }
+
+const level = ref(2)
+const retain = (previous) => (level.value <= 3 ? level.value : previous)
+const keptLevel = computed(retain)
+const keptWritable = computed({ get: retain, set: () => {} })
+const firstTime = computed((previous) => (previous === undefined ? 'none' : previous))
+
+function raiseLevel() {
+  level.value = 4
+}
 </script>
 
 <template>
@@ -379,4 +389,6 @@ function writeThrough() {
   <button @click="layerChange">layer change</button>
   <p class="through">{{ row.label }} {{ original }} {{ looseLabel }} {{ loose }} {{ listedLabel }} {{ listedRef }} {{ fixed.label }} {{ isRef(flat.label) ? 'True' : 'False' }}</p>
   <button @click="writeThrough">write through</button>
+  <p class="previous">{{ keptLevel }} {{ keptWritable }} {{ firstTime }}</p>
+  <button @click="raiseLevel">raise level</button>
 </template>

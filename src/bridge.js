@@ -113,12 +113,14 @@ function follower() {
 
 // `computed(fn)`: Vue's computed of a Python function, what it hands back
 // followed; `computed({"get": …, "set": …})`, Vue's writable one. Read-only
-// without a setter, as Vue's own (`is_readonly`).
+// without a setter, as Vue's own (`is_readonly`). The getter handed the value
+// it gave before if it takes it, None the first time, as Vue hands it.
 function computed(fn) {
     const made = $B.is_dict(fn) ? Object.fromEntries(pyEntries(fn)) : null;
+    const getter = (get) => (previous) => given(0, get, previous === undefined ? NONE : previous);
     const inner = made
-        ? Vue.computed({ get: () => call(made.get), set: (next) => call(made.set, python(next)) })
-        : Vue.computed(() => call(fn));
+        ? Vue.computed({ get: getter(made.get), set: (next) => call(made.set, python(next)) })
+        : Vue.computed(getter(fn));
     const follow = follower();
     const outer = Vue.customRef(() => ({
         get: () => follow(inner.value),
