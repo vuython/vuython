@@ -17,6 +17,8 @@ import DirectivesJs from './fixtures/DirectivesJs.vue';
 import Effects from './fixtures/Effects.vue';
 import EffectsJs from './fixtures/EffectsJs.vue';
 import Forms from './fixtures/Forms.vue';
+import Makers from './fixtures/Makers.vue';
+import MakersJs from './fixtures/MakersJs.vue';
 import Picker from './fixtures/Picker.vue';
 import PickerJs from './fixtures/PickerJs.vue';
 import FormsJs from './fixtures/FormsJs.vue';
@@ -87,6 +89,7 @@ describe('a component in Python', () => {
         ['declarations: props typed, defaulted, validated, cast from their absence; define_model, three of them, one read and written through its get and set; define_expose, read by the parent', Declared, DeclaredJs],
         ['the rest of the API: use_id, use_template_ref, custom_ref, to_value, on_watcher_cleanup, directives of the script, a ref a function of its own made', Api, ApiJs],
         ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs],
+        ["a ref known by its import from vue, under another name too, and a function of the script's own named ref, which makes none", Makers, MakersJs],
         ['the rest of the reactivity: readonly, shallow_reactive, shallow_readonly, mark_raw, to_raw, to_refs, to_ref of a key not there yet, watch down to a depth, an == that reads all of a view, is_reactive and the others, use_model', Reactivity, ReactivityJs],
         ['directives: the names of Python an attribute, an event and a slot take, `:[name]`, `@[name]` and `#[name]`; v-on and v-bind of a dict; :is of a component the script imports, read by the template and the script', Directives, DirectivesJs],
         ['the template: filters called as Python calls them, a dot that finds a key read and written, a loop filtered and its else, elif, a value in an attribute, a comment on two lines, raw', Shelf, ShelfJs]

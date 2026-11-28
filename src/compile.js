@@ -28,8 +28,10 @@ const HOST = {
 };
 
 // What Vue's own `<script setup>` makes a ref of, which the template reads as
-// its value and an inline handler writes through `.value`.
-const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_ref', 'define_model', 'use_template_ref']);
+// its value and an inline handler writes through `.value`: a call of one of
+// these the script imports from `vue`, under its name or another, as Vue
+// knows them by their import, and `define_model`, a macro.
+const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_ref', 'use_template_ref']);
 
 // The helpers the template's functions call, imported once.
 const HELPERS = [
@@ -195,6 +197,10 @@ function scriptParts(python, source, line) {
     const imported = new Set();
     const refs = new Set();
     const templateRefs = new Set();
+    // Each maker imported from `vue`, by its name in the script, and the
+    // targets of each call of one.
+    const makers = new Map();
+    const made = [];
     const macros = { models: [] };
     const edits = [];
     const text = (node) => python.slice(begin(node), end(node));
@@ -249,6 +255,7 @@ function scriptParts(python, source, line) {
             const kept = node.names.filter((one) => !(dotted(one) && component(dotted(one), one.asname ?? one.name.split('.').pop())));
 
             for (const one of kept) imported.add(one.asname ?? one.name.split('.')[0]);
+            if (is(node, 'ImportFrom') && node.module === 'vue' && !node.level) for (const one of node.names) if (REF_MAKERS.has(one.name)) makers.set(one.asname ?? one.name, one.name);
             if (kept.length) imports.push(kept.length === node.names.length ? python.slice(begin(node), end(node)) : `${is(node, 'Import') ? 'import' : `from ${node.module} import`} ${kept.map((one) => (one.asname ? `${one.name} as ${one.asname}` : one.name)).join(', ')}`);
             edits.push({ from: begin(node), to: end(node), text: lined(node, 'pass') });
             continue;
@@ -280,8 +287,7 @@ function scriptParts(python, source, line) {
             const macro = value.func.id;
             const as = (name) => edits.push({ from: begin(value), to: end(value), text: lined(value, name) });
 
-            if (REF_MAKERS.has(macro)) for (const target of targets) if (is(target, 'Name')) refs.add(target.id);
-            if (macro === 'use_template_ref') for (const target of targets) if (is(target, 'Name')) templateRefs.add(target.id);
+            if (makers.has(macro) || macro === 'define_model') made.push({ targets, maker: macro });
             if (macro === 'define_props') {
                 macros.props = props(value.args[0]);
                 as('_vy_props');
@@ -320,6 +326,17 @@ function scriptParts(python, source, line) {
                 macros.exposed = true;
                 edits.push({ from: begin(value), to: begin(value.args[0]), text: '_vy_exposed = (' });
             }
+        }
+    }
+
+    // A maker the script binds to something of its own, `def ref(): …`, is no
+    // longer Vue's: what it makes is written as a name Vue cannot tell.
+    for (const { targets, maker } of made) {
+        if (maker !== 'define_model' && bindings.has(maker)) continue;
+        for (const target of targets) {
+            if (!is(target, 'Name')) continue;
+            refs.add(target.id);
+            if (makers.get(maker) === 'use_template_ref') templateRefs.add(target.id);
         }
     }
 
