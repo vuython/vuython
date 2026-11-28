@@ -1,0 +1,27 @@
+<script setup lang="py">
+from vue import ref
+import Items
+
+attribute_name = ref("title")
+event_name = ref("click")
+slot_name = ref("footer")
+count = ref(0)
+
+
+def swap():
+    attribute_name.value = "data-note"
+    event_name.value = "dblclick"
+    slot_name.value = "item"
+
+
+def add():
+    count.value += 1
+</script>
+
+<template>
+  <button class="target" :[attribute_name]="'hello'" @[event_name]="add">{{ count }}</button>
+  <button class="swap" @click="swap">swap</button>
+  <Items :items="[{'id': 1, 'name': 'pear'}]">
+    <template #[slot_name]="slotted"><i>{{ sorted(slotted) }}</i></template>
+  </Items>
+</template>

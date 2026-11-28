@@ -490,6 +490,13 @@ function templateFunctions(template, script, source) {
 
                 if (script.bindings.has(name) || script.imported.has(name)) directives.add(name);
             }
+            // `:[attribute_name]`, `@[event_name]`, `#[slot_name]`: a name of
+            // Python's, between brackets that Vue reads with no space in.
+            if (prop.type === DIRECTIVE && prop.arg && !prop.arg.isStatic) {
+                const call = make({ kind: 'value', code: prop.arg.content, scope: inner, line: prop.arg.loc.start.line });
+
+                edits.push({ from: prop.arg.loc.start.offset - start + 1, to: prop.arg.loc.end.offset - start - 1, text: call.replace(/, /g, ',') });
+            }
             if (prop.type !== DIRECTIVE || !prop.exp || prop.name === 'for' || prop.name === 'slot') continue;
 
             const at = { from: prop.exp.loc.start.offset - start, to: prop.exp.loc.end.offset - start };
