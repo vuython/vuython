@@ -6,6 +6,7 @@ import Panel
 
 label = ref("Steps")
 n = ref(2)
+word = ref("fig")
 panel = ref(None)
 
 
@@ -17,9 +18,9 @@ def toggle_panel():
   <Greeting />
   <Greeting name="Ada" :count="3" loud />
   <Greeting :tags="['a', 'b']" :count="0" />
-  <Stepper v-model="label" v-model:count="n" />
+  <Stepper v-model="label" v-model:count="n" v-model:word="word" />
   <Stepper />
-  <p class="name">{{ label }} {{ n }}</p>
+  <p class="name">{{ label }} {{ n }} {{ word }}</p>
   <Panel ref="panel" />
   <button @click="toggle_panel">Toggle</button>
   <p>{{ 'parent sees open' if panel and panel.opened else 'parent sees closed' }}</p>

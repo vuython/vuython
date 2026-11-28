@@ -39,6 +39,19 @@ describe('a template of Python', () => {
         expect(() => vueOf(declaring('{"type": str, "validator": lambda guest: guest != ""}'), 'Card.vue')).not.toThrow();
     });
 
+    it("refuses a model's get or set that reads a name of the setup, and an option Vue has not", () => {
+        const modelled = (options) => `<script setup lang="py">\ndef shout(value):\n    return value.upper()\n\n\nword = define_model("word", ${options})\n</script>\n\n<template><p>{{ word }}</p></template>\n`;
+
+        expect(() => vueOf(modelled('get=shout'), 'Card.vue')).toThrow(
+            'vuython — define_model() runs before the setup does: it reads shout, which the setup binds; import it from a module instead (Card.vue:6)'
+        );
+        expect(() => vueOf(modelled('set=lambda shout: shout * 2'), 'Card.vue')).not.toThrow();
+        expect(() => vueOf(modelled('defualt=""'), 'Card.vue')).toThrow(
+            "vuython — define_model() takes Vue's options as keywords, type, required, default, validator, get, set: not defualt (Card.vue:6)"
+        );
+        expect(() => vueOf(modelled('**options'), 'Card.vue')).toThrow(/: not \*\*options \(Card\.vue:6\)$/);
+    });
+
     it("says a script's SyntaxError at its line of the .vue", () => {
         expect(() => vueOf('<script setup lang="py">\nxs = [1]\nys = [\n</script>\n\n<template><p>{{ xs }}</p></template>\n', 'Shelf.vue')).toThrow(
             /^vuython — SyntaxError: .+ \(Shelf\.vue:3\)$/

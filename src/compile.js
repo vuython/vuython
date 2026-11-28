@@ -51,6 +51,9 @@ const STRUCTURE = { 'v-for': '{% for %}', 'v-if': '{% if %}', 'v-else-if': '{% e
 // change: a boolean cast from its absence, a function default taken as it is.
 const VUE_TYPES = { bool: 'Boolean', str: 'String', callable: 'Function' };
 
+// Vue's options of a model, those of a prop and its own two.
+const MODEL_OPTIONS = ['type', 'required', 'default', 'validator', 'get', 'set'];
+
 // Vue's own directives, which the template compiles; any other is the
 // script's, or one the app registered.
 const OWN_DIRECTIVES = new Set(['on', 'bind', 'model', 'if', 'else-if', 'else', 'show', 'html', 'text', 'for', 'slot', 'memo', 'once', 'pre', 'cloak', 'is']);
@@ -279,8 +282,19 @@ function scriptParts(python, source, line) {
                 macros.emits = value.args[0] ? names(value.args[0]) : [];
                 as('_vy_emit');
             } else if (macro === 'define_model') {
-                // `define_model("count", default=0)`: Vue's options as keywords.
-                macros.models.push(declared(value.args[0]?.value ?? 'model_value', Object.fromEntries(value.keywords.map((one) => [one.arg, one.value]))));
+                // `define_model("count", default=0)`: Vue's options as keywords,
+                // `get=` and `set=` what the model is read and written through.
+                const options = Object.fromEntries(value.keywords.map((one) => [one.arg ?? `**${text(one.value)}`, one.value]));
+                const model = declared(value.args[0]?.value ?? 'model_value', options);
+
+                for (const key of Object.keys(options)) {
+                    if (!MODEL_OPTIONS.includes(key)) throw new Error(`vuython — define_model() takes Vue's options as keywords, ${MODEL_OPTIONS.join(', ')}: not ${key} (${source}:${line + value.lineno - 1})`);
+                }
+                for (const key of ['get', 'set']) {
+                    model[key] = options[key] ? text(options[key]) : null;
+                    if (options[key]) model.read.push(options[key]);
+                }
+                macros.models.push(model);
                 as(`_vy_models[${macros.models.length - 1}]`);
             } else if (macro === 'define_expose' && is(node, 'Expr') && value.args.length === 1) {
                 macros.exposed = true;
@@ -327,6 +341,11 @@ function declarationJs(one, key, defs) {
 
         defs.push(`def _vy_check_${key}(value):`, '    value = _vy_unview(value)', `    return (${tests.join(' or ') || 'True'})${one.validator ? ` and (${one.validator})(value)` : ''}`);
         parts.push(`validator: (value) => vuythonPropCheck(vuythonNamespace._vy_check_${key}, value)`);
+    }
+    for (const name of ['get', 'set']) {
+        if (!one[name]) continue;
+        defs.push(`def _vy_${name}_${key}(value):`, `    return (${one[name]})(value)`);
+        parts.push(`${name}: (value) => vuythonModelThrough(vuythonNamespace._vy_${name}_${key}, value)`);
     }
     return `{ ${parts.join(', ')} }`;
 }
@@ -772,7 +791,7 @@ export function vueOf(text, source) {
     // Named without Vue's reserved `_` and `$`, which its dev mode keeps from
     // the template.
     const js = [
-        `import { setupOf as vuythonSetupOf, propDefault as vuythonPropDefault, propValue as vuythonPropValue, propCheck as vuythonPropCheck } from 'vuython/bridge';`,
+        `import { setupOf as vuythonSetupOf, propDefault as vuythonPropDefault, propValue as vuythonPropValue, propCheck as vuythonPropCheck, modelThrough as vuythonModelThrough } from 'vuython/bridge';`,
         `import { getCurrentInstance } from 'vue';`,
         `import vuythonNamespace from ${JSON.stringify(`virtual:vuython-setup:${source}`)};`,
         ...script.components.map((one) => `import ${one.local} from ${JSON.stringify(one.from)};`),

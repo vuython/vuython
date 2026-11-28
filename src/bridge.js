@@ -428,6 +428,9 @@ export const propValue = (fn) => call(fn);
 // development build.
 export const propCheck = (fn, value) => $B.$bool(call(fn, value));
 
+// What a model's `get` and `set` make of the value Vue reads and writes.
+export const modelThrough = (fn, value) => call(fn, value);
+
 // A directive of the script's, `v_focus`: a function, Vue's shorthand, or a
 // dict of its hooks under their Python names, each handed what Vue hands it,
 // as much as it takes.

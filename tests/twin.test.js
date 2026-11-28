@@ -84,7 +84,7 @@ describe('a component in Python', () => {
         ['effects: watch, an async watch_effect, a lambda handler, __js__, v-else-if, a style of a dict', Effects, EffectsJs],
         ['slots: scoped ones, their props destructured, nested, defaulted and the rest, or whole, their fallback, the parent\'s own names in them', Slots, SlotsJs],
         ['computed: the list or the dict it hands back changed in place, by a v-model or a handler', Todos, TodosJs],
-        ['declarations: props typed, defaulted, validated, cast from their absence; define_model, two of them; define_expose, read by the parent', Declared, DeclaredJs],
+        ['declarations: props typed, defaulted, validated, cast from their absence; define_model, three of them, one read and written through its get and set; define_expose, read by the parent', Declared, DeclaredJs],
         ['the rest of the API: use_id, use_template_ref, custom_ref, to_value, on_watcher_cleanup, directives of the script, a ref a function of its own made', Api, ApiJs],
         ['a prop the same object in the child, which `is` and `id()` know, changed in place there, emitted back', Picker, PickerJs],
         ['the rest of the reactivity: readonly, shallow_reactive, shallow_readonly, mark_raw, to_raw, to_refs, to_ref of a key not there yet, watch down to a depth, an == that reads all of a view, is_reactive and the others, use_model', Reactivity, ReactivityJs],
