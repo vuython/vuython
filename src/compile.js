@@ -753,6 +753,9 @@ export function vueOf(text, source) {
         `import { getCurrentInstance } from 'vue';`,
         `import vuythonNamespace from ${JSON.stringify(`virtual:vuython-setup:${source}`)};`,
         ...script.components.map((one) => `import ${one.local} from ${JSON.stringify(one.from)};`),
+        // A component the script imports, a name of its Python too, which an
+        // expression reads: `:is="Panel"`, `shown = Panel`.
+        ...script.components.map((one) => `vuythonNamespace.${one.local} = ${one.local};`),
         `const vuythonProps = ${propsJs};`,
         // The emit of the events it declares, or of its instance, which `$emit`
         // reads in Vue's own template.

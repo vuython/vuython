@@ -1,6 +1,7 @@
 <script setup lang="py">
 from vue import ref
 import Items
+import Panel
 
 attribute_name = ref("title")
 event_name = ref("click")
@@ -21,6 +22,7 @@ def add():
 listeners = {"click": add}
 attributes = {"title": "bound", "data-kind": "plain"}
 listed = {"items": [{"id": 2, "name": "fig"}]}
+shown = Panel
 </script>
 
 <template>
@@ -29,6 +31,8 @@ listed = {"items": [{"id": 2, "name": "fig"}]}
   <button class="listened" v-on="listeners">{{ count }}</button>
   <span v-bind="attributes">bound</span>
   <Items v-bind="listed"></Items>
+  <component :is="Panel"></component>
+  <component :is="shown if count < 2 else 'em'">or</component>
   <Items :items="[{'id': 1, 'name': 'pear'}]">
     <template #[slot_name]="slotted"><i>{{ sorted(slotted) }}</i></template>
   </Items>

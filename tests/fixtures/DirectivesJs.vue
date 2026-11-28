@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import ItemsJs from './ItemsJs.vue'
+import PanelJs from './PanelJs.vue'
 
 const attributeName = ref('title')
 const eventName = ref('click')
@@ -20,6 +21,7 @@ function add() {
 const listeners = { click: add }
 const attributes = { title: 'bound', 'data-kind': 'plain' }
 const listed = { items: [{ id: 2, name: 'fig' }] }
+const shown = PanelJs
 </script>
 
 <template>
@@ -28,6 +30,8 @@ const listed = { items: [{ id: 2, name: 'fig' }] }
   <button class="listened" v-on="listeners">{{ count }}</button>
   <span v-bind="attributes">bound</span>
   <ItemsJs v-bind="listed"></ItemsJs>
+  <component :is="PanelJs"></component>
+  <component :is="count < 2 ? shown : 'em'">or</component>
   <ItemsJs :items="[{ id: 1, name: 'pear' }]">
     <template #[slotName]="slotted"><i>{{ "['" + Object.keys(slotted).sort().join("', '") + "']" }}</i></template>
   </ItemsJs>
