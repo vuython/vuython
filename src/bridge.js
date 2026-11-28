@@ -61,10 +61,13 @@ function keywordsOf(args) {
 // component's: a value that outlives the component, a store's, keeps none.
 // A value `mark_raw()` marked followed only as the ref's, as Vue's own ref,
 // what was held before let go. A ref handed back as it is, as Vue's `ref()`.
+// An object of JavaScript's own read through Vue's proxy, as Vue's ref hands
+// one.
 function ref(value = NONE) {
     if (Vue.isRef(value)) return value;
 
     let held = value;
+    let handed = toReactive(held);
     let wake = () => {};
     const bump = () => wake();
     const owner = [];
@@ -76,13 +79,14 @@ function ref(value = NONE) {
         return {
             get() {
                 read();
-                return held;
+                return handed;
             },
             // The same value again tells nobody, as Vue's own ref.
             set(next) {
                 next = python(next);
                 if (Object.is(next, held)) return;
                 held = next;
+                handed = toReactive(held);
                 track(skipped(held) ? NONE : held, bump, owner);
                 trigger();
             }
@@ -243,8 +247,10 @@ const source = (value) => {
     return reads === undefined ? () => call(value) : () => (call(reads), (changes += 1));
 };
 
-// An object of JavaScript's own, which Vue makes a proxy of.
+// An object of JavaScript's own, which Vue makes a proxy of, made one, as
+// Vue's toReactive() makes it.
 const ownObject = (value) => value !== null && typeof value === 'object' && ownedByJavascript(value);
+const toReactive = (value) => (ownObject(value) ? Vue.reactive(value) : value);
 
 // Vue's traverse(), which `vue` does not hand on, as Vue 3.5 writes it: what
 // a deep watcher reads of an object, down to `depth` levels.
@@ -406,7 +412,7 @@ const api = {
     // reactive, or read-only; any other as it is.
     _child(value, view) {
         if (Vue.isRef(value)) return $B.is_dict(VIEWS.get(view)) ? value.value : value;
-        return ownObject(value) ? Vue.reactive(value) : value;
+        return toReactive(value);
     },
     _unwrapped: (value, view) => (Vue.isRef(value) && $B.is_dict(VIEWS.get(view)) ? value.value : value),
     _readonly_child: (value) => (ownObject(value) && !Vue.isRef(value) ? Vue.readonly(value) : value),

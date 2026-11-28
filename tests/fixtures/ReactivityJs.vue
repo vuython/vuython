@@ -1,6 +1,7 @@
 <script setup>
 import { ref, shallowRef, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isRef, isReactive, isReadonly, isProxy, toRef, toRefs } from 'vue'
 import TitledJs from './TitledJs.vue'
+import MutatorJs from './MutatorJs.vue'
 
 const state = reactive({ count: 0, items: [1, 2] })
 const frozen = readonly(state)
@@ -422,6 +423,11 @@ function updateLabel() {
   Object.assign(updated, { label: 'apple' })
 }
 
+const jsItemRaw = {}
+jsItemRaw.label = 'pear'
+const jsItem = ref(jsItemRaw)
+const jsItemSummary = computed(() => jsItem.value.label)
+
 const lockedRows = readonly(['pear', ['fig']])
 const sliced = lockedRows.slice()
 const copied = [...lockedRows]
@@ -503,5 +509,7 @@ function storedFlags() {
   <button @click="nativeRelabel">native relabel</button>
   <p class="updated">{{ updateRef }} {{ updated.label }} {{ isRef(toRaw(updated).label) ? 'True' : 'False' }}</p>
   <button @click="updateLabel">update label</button>
+  <p class="js-item">{{ isReactive(jsItem) ? 'True' : 'False' }}:{{ jsItemSummary }}</p>
+  <MutatorJs :item="jsItem" />
   <p class="sliced">{{ lockedRows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ sliceFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>

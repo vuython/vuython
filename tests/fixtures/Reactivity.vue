@@ -1,6 +1,7 @@
 <script setup lang="py">
 from vue import ref, shallow_ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_ref, is_reactive, is_readonly, is_proxy, to_ref, to_refs
 import Titled
+import MutatorJs
 
 state = reactive({"count": 0, "items": [1, 2]})
 frozen = readonly(state)
@@ -526,6 +527,12 @@ def update_label():
     updated.update({"label": "apple"})
 
 
+js_item_raw = js.Object.new()
+js_item_raw.label = "pear"
+js_item = ref(js_item_raw)
+js_item_summary = computed(lambda: js_item.value.label)
+
+
 slice_flags = [type(sliced) is list, is_readonly(sliced[1]), is_reactive(reactive(["a", ["b"]])[:]), is_reactive(reactive(["a", ["b"]])[:][1])]
 
 
@@ -602,5 +609,7 @@ def stored_flags():
   <button @click="native_relabel">native relabel</button>
   <p class="updated">{{ update_ref }} {{ updated["label"] }} {{ is_ref(to_raw(updated)["label"]) }}</p>
   <button @click="update_label">update label</button>
+  <p class="js-item">{{ is_reactive(js_item) }}:{{ js_item_summary }}</p>
+  <MutatorJs :item="js_item" />
   <p class="sliced">{{ locked_rows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ ', '.join(str(one) for one in slice_flags) }}</p>
 </template>
