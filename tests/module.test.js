@@ -47,7 +47,9 @@ it('logs what inspect is handed as Python writes it, again at each change', asyn
     app.unmount();
     expect(log.mock.calls).toEqual([
         ['0', "['a']"],
+        ["{'label': 'pear'}"],
         ['1', "['a']"],
-        ['1', "['a', 'b']"]
+        ['1', "['a', 'b']"],
+        ["{'label': 'apple'}"]
     ]);
 });

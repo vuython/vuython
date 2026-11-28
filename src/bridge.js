@@ -293,9 +293,11 @@ const hook = (register, name) => (fn) => register(() => run(`${name}()`)(fn));
 // development build only, as Vue's own warnings are.
 function inspect(...values) {
     if (process.env.NODE_ENV === 'production') return;
+    // Written as the watcher reads, so that it follows what the text reads, a
+    // view's own reads too.
     Vue.watch(
-        () => values.map((one) => (Vue.isRef(one) ? one.value : isPyCallable(one) ? call(one) : one)),
-        (now) => console.log(...now.map((one) => _b_.repr(one))),
+        () => values.map((one) => _b_.repr(Vue.isRef(one) ? one.value : isPyCallable(one) ? call(one) : one)),
+        (now) => console.log(...now),
         { immediate: true }
     );
 }
