@@ -408,7 +408,7 @@ function templateFunctions(template, script, source) {
             constants.push(`${name}_k = (`, code, ')');
             code = `${name}_k`;
         }
-        const params = kind === 'handler' ? ['event', ...scope] : scope;
+        const params = kind === 'handler' ? ['_vy_event', ...scope] : scope;
         const head = `def ${name}(${params.join(', ')}):`;
         // The expression grouped as Python reads it alone: `1, 2` one tuple,
         // not two arguments of the call that wraps it.
@@ -441,7 +441,7 @@ function templateFunctions(template, script, source) {
         const tree = pythonTree(text, source, line).body;
         const { begin, end } = places(text);
 
-        if (tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute', 'Subscript', 'Lambda')) return `return _vy_handle(${text.trim()}, event)`;
+        if (tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute', 'Subscript', 'Lambda')) return `return _vy_handle(${text.trim()}, _vy_event)`;
         return tree.map((one) => text.slice(begin(one), end(one))).join('\n');
     };
 
@@ -702,7 +702,7 @@ const pyString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").
 // Vue's `$event` and `$emit` in a handler, the handler's event and the
 // component's emit where Python reads a name there, the text they are in a
 // string: each made a name of the same length to be parsed, then written back.
-const EVENT_NAMES = { $event: 'event', $emit: '_vy_emit' };
+const EVENT_NAMES = { $event: '_vy_event', $emit: '_vy_emit' };
 
 function eventNames(code, source, line) {
     const found = [...code.matchAll(/\$(?:event|emit)\b/g)];

@@ -50,6 +50,13 @@ function indexRef() {
 
 const index = indexRef()
 const rows = reactive(['pear', 'fig'])
+const event = 'meeting'
+const events = ['lunch']
+const chosenEvent = ref('')
+
+function select(name, kind) {
+  chosenEvent.value = `${name}:${kind}`
+}
 const made = inject('missing', () => 'pear', true)
 const named = inject('missing', () => 'fig', true)
 </script>
@@ -72,4 +79,7 @@ const named = inject('missing', () => 'fig', true)
   <button @click="if (index === 0) index += 2;">If</button>
   <button @click="for (const one of [3]) index = one;">For</button>
   <button @click="index = 4">Annotated</button>
+  <p class="event">{{ chosenEvent }}</p>
+  <button @click="select(event, $event.type)">Event</button>
+  <button v-for="event in events" @click="select(event, $event.type)">{{ event }}</button>
 </template>

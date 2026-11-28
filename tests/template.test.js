@@ -131,7 +131,7 @@ describe('a template of Python', () => {
         const { python } = vueOf(component(`<button @click="label = '$event / $emit'; print($event, f'{$event.type} $emit')">x</button>`), 'Shelf.vue');
 
         expect(python).toContain("label = '$event / $emit'");
-        expect(python).toContain(`print(event, f'{_vy_read_attr(event, "type")} $emit')`);
+        expect(python).toContain(`print(_vy_event, f'{_vy_read_attr(_vy_event, "type")} $emit')`);
     });
 
     it("reads a setup's ref past a comprehension's or a lambda's own name of it", () => {
