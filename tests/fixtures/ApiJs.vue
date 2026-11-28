@@ -69,4 +69,7 @@ const named = inject('missing', () => 'fig', true)
   <p class="rows">{{ index }}:{{ rows[0] }}/{{ rows[1] }}</p>
   <button @click="[index, rows[index]] = [1, 'apple']">Index</button>
   <button @click="index = 0; rows[index] = 'kiwi'">Again</button>
+  <button @click="if (index === 0) index += 2;">If</button>
+  <button @click="for (const one of [3]) index = one;">For</button>
+  <button @click="index = 4">Annotated</button>
 </template>

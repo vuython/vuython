@@ -509,6 +509,16 @@ def _readonly_view(value):
     return _one(_Readonly, value, None)
 
 
+def _write(target, value):
+    """What a handler writes in a name of the setup's that may hold a ref:
+    through the ref, which the name still holds, as Vue writes a name it
+    cannot tell; any other, the value, which the name holds after."""
+    if is_ref(target):
+        target.value = value
+        return target
+    return value
+
+
 def _unview(value):
     """The container a view follows, what a prop's type is checked on."""
     return value._target if isinstance(value, _Reactive) else value

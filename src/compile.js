@@ -35,7 +35,7 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 const HELPERS = [
     'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, spread as _vy_spread, listeners as _vy_listeners, through as _vy_through',
     'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
-    'from vue import is_ref as _vy_is_ref, _unview as _vy_unview, _loops as _vy_loops'
+    'from vue import _write as _vy_write, _unview as _vy_unview, _loops as _vy_loops'
 ].join('\n');
 
 // Brylters' filters, `{{ date(day) }}`, each under its name in every module, as
@@ -494,6 +494,9 @@ function templateFunctions(template, script, source) {
     // `a = b = 0`: the value unpacked into names of the handler's own, then
     // each target written so, in its turn, as Python writes them, left to
     // right: `index, rows[index] = 1, "apple"` at the index the first gave.
+    // Simple statements on the statement's own line, which a one-line body
+    // takes, `if ok: count = 1`, and its line still the error's; a name's
+    // annotation left out, as Python never reads a local's.
     const maybeRefs = (def, names, line) => {
         const tree = pythonTree(def, source, line, false);
         const { begin, end } = places(def);
@@ -507,7 +510,7 @@ function templateFunctions(template, script, source) {
             return found;
         };
         const written = (target, from) => {
-            if (is(target, 'Name') && names.has(target.id)) return [`if _vy_is_ref(${target.id}): ${target.id}.value = ${from}`, `else: ${target.id} = ${from}`];
+            if (is(target, 'Name') && names.has(target.id)) return [`${target.id} = _vy_write(${target.id}, ${from})`];
             if (!is(target, 'Tuple', 'List') || !holds(target)) return [`${def.slice(begin(target), end(target))} = ${from}`];
 
             const owns = target.elts.map(() => `_vy_w${made++}`);
@@ -517,23 +520,20 @@ function templateFunctions(template, script, source) {
         };
 
         walk(tree.body[0].body, (node) => {
-            const pad = ' '.repeat(node.col_offset);
-            const target = is(node, 'Assign') && node.targets.length === 1 ? node.targets[0] : is(node, 'AugAssign') || (is(node, 'AnnAssign') && node.value) ? node.target : null;
+            const own = `_vy_w${made}`;
 
-            if (target && is(target, 'Name')) {
-                if (!names.has(target.id)) return;
-
-                const write = def.slice(end(target), end(node));
-
-                fixes.push({ from: begin(node), to: end(node), text: `if _vy_is_ref(${target.id}): ${target.id}.value${write}\n${pad}else: ${target.id}${write}` });
+            // `count += 1`: Python's own operator on what the name holds.
+            if (is(node, 'AugAssign') && is(node.target, 'Name') && names.has(node.target.id)) {
+                made++;
+                fixes.push({ from: begin(node), to: end(node), text: [`${own} = _vy_unref(${node.target.id})`, own + def.slice(end(node.target), end(node)), ...written(node.target, own)].join('; ') });
                 return;
             }
-            if (!is(node, 'Assign') || !node.targets.some(holds)) return;
 
-            const value = `_vy_w${made++}`;
-            const lines = [value + def.slice(end(node.targets.at(-1)), end(node)), ...node.targets.flatMap((one) => written(one, value))];
+            const targets = is(node, 'Assign') ? node.targets : is(node, 'AnnAssign') && node.value ? [node.target] : [];
 
-            fixes.push({ from: begin(node), to: end(node), text: lines.join(`\n${pad}`) });
+            if (!targets.some(holds)) return;
+            made++;
+            fixes.push({ from: begin(node), to: end(node), text: [`${own} = ${def.slice(begin(node.value), end(node.value))}`, ...targets.flatMap((one) => written(one, own))].join('; ') });
         });
         return edited(def, fixes);
     };

@@ -79,4 +79,7 @@ named = inject("missing", default_value=lambda: "fig", treat_default_as_factory=
   <p class="rows">{{ index }}:{{ rows[0] }}/{{ rows[1] }}</p>
   <button @click="index, rows[index] = 1, 'apple'">Index</button>
   <button @click="index = 0; rows[index] = 'kiwi'">Again</button>
+  <button @click="if index == 0: index += 2">If</button>
+  <button @click="for one in [3]: index = one">For</button>
+  <button @click="index: int = 4">Annotated</button>
 </template>
