@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_ref, to_refs
+from vue import ref, shallow_ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_ref, to_refs
 import Titled
 
 state = reactive({"count": 0, "items": [1, 2]})
@@ -161,6 +161,18 @@ def nested_field():
 
 def nested_child():
     nested["child"] = {"field": 0}
+
+
+got = ref(0)
+
+
+def on_got(*_):
+    got.value += 1
+
+
+watch(lambda: nested, on_got, deep=True)
+watch(lambda: nested["child"], on_got, deep=1)
+watch(shallow_ref(nested), on_got, deep=True)
 </script>
 
 <template>
@@ -190,4 +202,5 @@ def nested_child():
   <p class="depth">{{ one_deep }}/{{ two_deep }} {{ whole }}</p>
   <button @click="nested_field">nested field</button>
   <button @click="nested_child">nested child</button>
+  <p class="getter">{{ got }}</p>
 </template>

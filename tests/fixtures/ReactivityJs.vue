@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRef, toRefs } from 'vue'
+import { ref, shallowRef, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRef, toRefs } from 'vue'
 import TitledJs from './TitledJs.vue'
 
 const state = reactive({ count: 0, items: [1, 2] })
@@ -138,6 +138,15 @@ function nestedField() {
 function nestedChild() {
   nested.child = { field: 0 }
 }
+
+const got = ref(0)
+const onGot = () => {
+  got.value += 1
+}
+
+watch(() => nested, onGot, { deep: true })
+watch(() => nested.child, onGot, { deep: 1 })
+watch(shallowRef(nested), onGot, { deep: true })
 </script>
 
 <template>
@@ -167,4 +176,5 @@ function nestedChild() {
   <p class="depth">{{ oneDeep }}/{{ twoDeep }} {{ whole }}</p>
   <button @click="nestedField">nested field</button>
   <button @click="nestedChild">nested child</button>
+  <p class="getter">{{ got }}</p>
 </template>

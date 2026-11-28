@@ -314,11 +314,24 @@ def watch(source, callback, **options):
 def _sourced(source, deep):
     if isinstance(source, (list, tuple)):
         return [_sourced(one, deep) for one in source]
-    if not isinstance(source, _Reactive):
-        return source
     depth = deep if type(deep) is int else None
+    if not isinstance(source, _Reactive):
+        return _walked(source, depth) if deep and (is_ref(source) or callable(source)) else source
     alone = isinstance(source, (_Shallow, _ShallowReadonly)) or deep is False or depth == 0
     return _watched(source, source._read if alone else lambda: _walk(source, set(), depth))
+
+
+def _walked(source, depth):
+    """A getter or a ref watched deep: a view it hands walked as the view
+    itself would be, as Vue walks the reactive object a getter hands."""
+
+    def read():
+        value = source.value if is_ref(source) else source()
+        if isinstance(value, _Reactive):
+            _walk(value, set(), depth)
+        return value
+
+    return read
 
 
 def _walk(view, seen, depth):
