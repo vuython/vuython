@@ -368,6 +368,20 @@ function store() {
   storedFlat.child = storedChild
 }
 
+const labelRow = reactive({ label: ref('pear') })
+const labelCounts = reactive([0, 0, 0])
+const counting = (at) => () => {
+  labelCounts[at] += 1
+}
+
+watch(labelRow, counting(0), { deep: false, flush: 'sync' })
+watch(labelRow, counting(1), { deep: 1, flush: 'sync' })
+watch(labelRow, counting(2), { deep: 2, flush: 'sync' })
+
+function relabel() {
+  labelRow.label = 'apple'
+}
+
 function storedFlags() {
   const held = toRaw(stored)
   const child = toRaw(storedChild)
@@ -434,4 +448,6 @@ function storedFlags() {
   <p class="shown">{{ refRows[0] }} {{ refPlain.id }} <span v-text="refRows[0]"></span></p>
   <p class="stored">{{ storedFlags().map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
   <button @click="store">store</button>
+  <p class="unwrapped">{{ labelRow.label }}:{{ labelCounts[0] }}/{{ labelCounts[1] }}/{{ labelCounts[2] }}</p>
+  <button @click="relabel">relabel</button>
 </template>

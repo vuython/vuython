@@ -418,8 +418,8 @@ def is_proxy(value):
 def watch(source, callback, **options):
     """Vue's watch(); of a view of reactive(), as Vue watches a reactive object:
     each change inside it, down to the levels deep=2 says, or, deep=0,
-    deep=False or shallow with no deep given, of the container alone, the view
-    itself handed to the callback."""
+    deep=False or shallow with no deep given, one level, the container and the
+    refs it reads as their values, the view itself handed to the callback."""
     return _watch(_sourced(source, options.get("deep")), callback, **options)
 
 
@@ -431,8 +431,9 @@ def _sourced(source, deep, listed=False):
     depth = deep - listed if type(deep) is int else float("inf")
     if not isinstance(source, _Reactive):
         return _walked(source, depth) if deep and (is_ref(source) or callable(source)) else source
-    alone = deep is False or deep == 0 or (deep is None and isinstance(source, (_Shallow, _ShallowReadonly)))
-    return _watched(source, source._read if alone else lambda: _walk(source, {}, depth))
+    if deep is False or deep == 0 or (deep is None and isinstance(source, (_Shallow, _ShallowReadonly))):
+        depth = 1
+    return _watched(source, lambda: _walk(source, {}, depth))
 
 
 def _walked(source, depth):
@@ -474,7 +475,11 @@ def _walk(value, seen, depth):
     if target is None:
         held = (value.value,)
     elif depth == 1:
-        if target is not value:
+        # The view's own reads, a ref a dict holds read as its value, as
+        # Vue's traverse() reads each key of a reactive object.
+        if target is not value and isinstance(target, dict) and not isinstance(value, (_Shallow, _ShallowReadonly)):
+            value.values()
+        elif target is not value:
             value._read()
         return
     else:

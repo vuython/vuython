@@ -453,6 +453,26 @@ def store():
     stored_flat["child"] = stored_child
 
 
+label_row = reactive({"label": ref("pear")})
+label_counts = reactive([0, 0, 0])
+
+
+def counting(at):
+    def count(*_):
+        label_counts[at] += 1
+
+    return count
+
+
+watch(label_row, counting(0), deep=False, flush="sync")
+watch(label_row, counting(1), deep=1, flush="sync")
+watch(label_row, counting(2), deep=2, flush="sync")
+
+
+def relabel():
+    label_row["label"] = "apple"
+
+
 def stored_flags():
     held = to_raw(stored)
     child = to_raw(stored_child)
@@ -518,4 +538,6 @@ def stored_flags():
   <p class="shown">{{ ref_rows[0] }} {{ ref_plain["id"] }} <span v-text="ref_rows[0]"></span></p>
   <p class="stored">{{ ', '.join(str(one) for one in stored_flags()) }}</p>
   <button @click="store">store</button>
+  <p class="unwrapped">{{ label_row["label"] }}:{{ label_counts[0] }}/{{ label_counts[1] }}/{{ label_counts[2] }}</p>
+  <button @click="relabel">relabel</button>
 </template>
