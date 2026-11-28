@@ -356,6 +356,7 @@ const stored = reactive({})
 const storedRows = reactive([])
 const storedFlat = shallowReactive({})
 const storedShallow = shallowReactive({ n: 2 })
+const storedSliced = reactive([undefined])
 
 function store() {
   stored.child = storedChild
@@ -366,6 +367,7 @@ function store() {
   if (!('kept' in stored)) stored.kept = storedChild
   stored.flat = storedShallow
   storedFlat.child = storedChild
+  storedSliced.splice(0, storedSliced.length, storedChild)
 }
 
 const labelRow = reactive({ label: ref('pear') })
@@ -426,7 +428,7 @@ function storedFlags() {
   return [
     isReactive(held.child), held.again === child, toRaw(storedRows).every((one) => one === child),
     held.kept === child, held.flat === storedShallow, toRaw(storedFlat).child === storedChild,
-    stored.child === storedChild
+    stored.child === storedChild, toRaw(storedSliced)[0] === child
   ]
 }
 </script>

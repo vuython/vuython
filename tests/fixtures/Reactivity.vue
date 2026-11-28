@@ -440,6 +440,7 @@ stored = reactive({})
 stored_rows = reactive([])
 stored_flat = shallow_reactive({})
 stored_shallow = shallow_reactive({"n": 2})
+stored_sliced = reactive([None])
 
 
 def store():
@@ -451,6 +452,7 @@ def store():
     stored.setdefault("kept", stored_child)
     stored["flat"] = stored_shallow
     stored_flat["child"] = stored_child
+    stored_sliced[:] = [stored_child]
 
 
 label_row = reactive({"label": ref("pear")})
@@ -525,7 +527,7 @@ def stored_flags():
     return [
         is_reactive(held.get("child")), held.get("again") is child, all(one is child for one in to_raw(stored_rows)),
         held.get("kept") is child, held.get("flat") is stored_shallow, to_raw(stored_flat).get("child") is stored_child,
-        stored.get("child") is stored_child,
+        stored.get("child") is stored_child, to_raw(stored_sliced)[0] is child,
     ]
 </script>
 

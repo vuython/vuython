@@ -421,7 +421,14 @@ const api = {
     // back to be written through, as Vue's reactive object writes it. None
     // once written.
     _put(target, key, value) {
-        value = raw(value);
+        if (typeof key === 'object' && $B.get_class(key) === _b_.slice) {
+            // `rows[:] = [child]`, each item stored as `append` stores it,
+            // as Vue's splice() stores each.
+            value = _b_.list.$factory(value);
+            for (let i = 0; i < value.length; i++) value[i] = raw(value[i]);
+        } else {
+            value = raw(value);
+        }
         if ($B.is_dict(target) && !Vue.isRef(value) && _b_.dict.$contains(target, key)) {
             const held = _b_.dict.$getitem(target, key);
 
