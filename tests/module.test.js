@@ -6,6 +6,7 @@ import * as pantry from './fixtures/pantry.py';
 import { label, largest, found } from './fixtures/branched.py';
 import { new as make, eval as evaluated, café } from './fixtures/reserved.py';
 import { new as fresh, café as plum } from './fixtures/words.py';
+import { bump, report } from './fixtures/tracked.py';
 import Inspected from './fixtures/Inspected.vue';
 
 afterEach(() => vi.restoreAllMocks());
@@ -25,6 +26,11 @@ it('hands JavaScript a name the module binds in a branch, a loop or a try, as Py
 
 it('hands JavaScript a name it reserves as a binding, `new`, or that is not ASCII, under its Python name', () => {
     expect([make(), evaluated, café, fresh(), plum]).toEqual(['pear', 'fig', 'kiwi', 'lime', 'plum']);
+});
+
+it("hands a watcher's on_track and on_trigger Vue's event if they take it, as Vue's own", () => {
+    bump();
+    expect(report()).toEqual(['track', 'effect', 'trigger', 'track']);
 });
 
 it('logs what inspect is handed as Python writes it, again at each change', async () => {

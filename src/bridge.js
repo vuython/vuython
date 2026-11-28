@@ -206,7 +206,8 @@ const followWhole = (value) =>
     });
 
 // Vue's options of a watcher, all of them, under their Python names:
-// `watch(items, show, deep=True)`, a hook a Python function.
+// `watch(items, show, deep=True)`, a hook a Python function handed Vue's
+// event if it takes it, as `on_render_tracked` is.
 const WATCH_OPTIONS = { immediate: 'immediate', deep: 'deep', flush: 'flush', once: 'once', on_track: 'onTrack', on_trigger: 'onTrigger' };
 
 function watchOptions(keywords, name) {
@@ -214,7 +215,7 @@ function watchOptions(keywords, name) {
 
     for (const [key, value] of Object.entries(keywords)) {
         if (!WATCH_OPTIONS[key]) $B.RAISE(_b_.TypeError, `${name}() got an unexpected keyword argument '${key}'`);
-        options[WATCH_OPTIONS[key]] = key.startsWith('on_') ? (event) => call(value, event) : value;
+        options[WATCH_OPTIONS[key]] = key.startsWith('on_') ? pyHandler(value) : value;
     }
     return options;
 }
