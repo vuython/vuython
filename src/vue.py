@@ -321,13 +321,15 @@ def watch(source, callback, **options):
     return _watch(_sourced(source, options.get("deep")), callback, **options)
 
 
-def _sourced(source, deep):
+def _sourced(source, deep, listed=False):
+    """A source as Vue reads it; of a list, each one level further, as Vue walks
+    the list of what they hand: deep=1 reads none of them."""
     if isinstance(source, (list, tuple)):
-        return [_sourced(one, deep) for one in source]
-    depth = deep if type(deep) is int else float("inf")
+        return [_sourced(one, deep, True) for one in source]
+    depth = deep - listed if type(deep) is int else float("inf")
     if not isinstance(source, _Reactive):
         return _walked(source, depth) if deep and (is_ref(source) or callable(source)) else source
-    alone = deep is False or depth == 0 or (deep is None and isinstance(source, (_Shallow, _ShallowReadonly)))
+    alone = deep is False or deep == 0 or (deep is None and isinstance(source, (_Shallow, _ShallowReadonly)))
     return _watched(source, source._read if alone else lambda: _walk(source, {}, depth))
 
 

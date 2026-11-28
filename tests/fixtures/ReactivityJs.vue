@@ -258,6 +258,29 @@ function nativeChange() {
   native.count += 1
   nativeList.push(native.count)
 }
+
+const counted = reactive({ count: 0 })
+const directOne = ref(0)
+const listedOne = ref(0)
+const listedTwo = ref(0)
+const listedGetter = ref(0)
+
+watch(counted, () => {
+  directOne.value += 1
+}, { deep: 1 })
+watch([counted], () => {
+  listedOne.value += 1
+}, { deep: 1 })
+watch([counted], () => {
+  listedTwo.value += 1
+}, { deep: 2 })
+watch([() => counted], () => {
+  listedGetter.value += 1
+}, { deep: 2 })
+
+function countedChange() {
+  counted.count += 1
+}
 </script>
 
 <template>
@@ -299,4 +322,6 @@ function nativeChange() {
   <button @click="viewsChange">views change</button>
   <p class="native">{{ native.count }} {{ nativeHits }}/{{ nativeDeep }}/{{ nativeListed }}</p>
   <button @click="nativeChange">native change</button>
+  <p class="sources">{{ directOne }}/{{ listedOne }}/{{ listedTwo }}/{{ listedGetter }}</p>
+  <button @click="countedChange">counted change</button>
 </template>

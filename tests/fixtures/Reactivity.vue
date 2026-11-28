@@ -319,6 +319,39 @@ watch(native_list, on_native_listed)
 def native_change():
     native.count += 1
     native_list.push(native.count)
+
+
+counted = reactive({"count": 0})
+direct_one = ref(0)
+listed_one = ref(0)
+listed_two = ref(0)
+listed_getter = ref(0)
+
+
+def on_direct_one(*_):
+    direct_one.value += 1
+
+
+def on_listed_one(*_):
+    listed_one.value += 1
+
+
+def on_listed_two(*_):
+    listed_two.value += 1
+
+
+def on_listed_getter(*_):
+    listed_getter.value += 1
+
+
+watch(counted, on_direct_one, deep=1)
+watch([counted], on_listed_one, deep=1)
+watch([counted], on_listed_two, deep=2)
+watch([lambda: counted], on_listed_getter, deep=2)
+
+
+def counted_change():
+    counted["count"] += 1
 </script>
 
 <template>
@@ -360,4 +393,6 @@ def native_change():
   <button @click="views_change">views change</button>
   <p class="native">{{ native.count }} {{ native_hits }}/{{ native_deep }}/{{ native_listed }}</p>
   <button @click="native_change">native change</button>
+  <p class="sources">{{ direct_one }}/{{ listed_one }}/{{ listed_two }}/{{ listed_getter }}</p>
+  <button @click="counted_change">counted change</button>
 </template>
