@@ -641,7 +641,8 @@ function eventNames(code, source, line) {
 }
 
 // The key a loop's first element is given, `<li :key="id(x)">`, which Vue
-// takes on the `<template>` that loops; the comments before it passed.
+// takes on the `<template>` that loops; the comments before it passed. Written
+// as HTML writes an attribute, spaces around its `=`, its value quoted or not.
 function hoistKey(body) {
     let start = body.search(/\S/);
 
@@ -658,10 +659,10 @@ function hoistKey(body) {
     while (at < body.length && body[at] !== '>') at = body[at] === '"' || body[at] === "'" ? body.indexOf(body[at], at + 1) + 1 || body.length : at + 1;
 
     const head = body.slice(start, at);
-    const found = head.match(/\s(?::|v-bind:)key=(?:"([^"]*)"|'([^']*)')/);
+    const found = head.match(/\s(?::|v-bind:)key\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/);
 
     if (!found) return { key: null, rest: body };
-    return { key: decoded(found[1] ?? found[2]), rest: body.slice(0, start) + head.replace(found[0], '') + body.slice(at) };
+    return { key: decoded(found[1] ?? found[2] ?? found[3]), rest: body.slice(0, start) + head.replace(found[0], '') + body.slice(at) };
 }
 
 // The lines of a Jinja tag its Vue form leaves out, written after it, so that
