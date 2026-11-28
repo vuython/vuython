@@ -235,6 +235,60 @@ watch(lambda: holds, on_held_got, deep=True)
 
 def kept_change():
     kept["value"] += 1
+
+
+item = ref("pear")
+boxed = reactive({"child": {"item": item}})
+raw_boxed = shallow_reactive({"raw": {"item": item}})
+boxed_count = ref(0)
+raw_count = ref(0)
+handed_count = ref(0)
+
+
+def on_boxed(*_):
+    boxed_count.value += 1
+
+
+def on_raw(*_):
+    raw_count.value += 1
+
+
+def on_handed(*_):
+    handed_count.value += 1
+
+
+watch(boxed, on_boxed, deep=True)
+watch(raw_boxed, on_raw, deep=True)
+watch(lambda: [item], on_handed, deep=True)
+
+
+def item_change():
+    item.value = "apple"
+
+
+first_dict = {"child": {"n": 0}}
+second_dict = {"child": {"n": 0}}
+shallow_first = reactive({"a": shallow_reactive(first_dict), "b": reactive(first_dict)})
+deep_first = reactive({"b": reactive(second_dict), "a": shallow_reactive(second_dict)})
+shallow_count = ref(0)
+deep_count = ref(0)
+
+
+def on_shallow_first(*_):
+    shallow_count.value += 1
+
+
+def on_deep_first(*_):
+    deep_count.value += 1
+
+
+watch(shallow_first, on_shallow_first, deep=True)
+watch(deep_first, on_deep_first, deep=True)
+
+
+def views_change():
+    shallow_first["b"]["child"]["n"] += 1
+    deep_first["b"]["child"]["n"] += 1
 </script>
 
 <template>
@@ -270,4 +324,8 @@ def kept_change():
   <p class="same">{{ ', '.join(str(one) for one in same) }}</p>
   <p class="held">{{ held }}/{{ held_two }}/{{ held_got }}</p>
   <button @click="kept_change">kept change</button>
+  <p class="refs">{{ item }} {{ boxed_count }}/{{ raw_count }}/{{ handed_count }}</p>
+  <button @click="item_change">item change</button>
+  <p class="views">{{ shallow_count }}/{{ deep_count }}</p>
+  <button @click="views_change">views change</button>
 </template>

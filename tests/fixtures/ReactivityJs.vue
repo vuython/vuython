@@ -196,6 +196,46 @@ watch(() => holds, () => {
 function keptChange() {
   kept.value += 1
 }
+
+const item = ref('pear')
+const boxed = reactive({ child: { item } })
+const rawBoxed = shallowReactive({ raw: { item } })
+const boxedCount = ref(0)
+const rawCount = ref(0)
+const handedCount = ref(0)
+
+watch(boxed, () => {
+  boxedCount.value += 1
+}, { deep: true })
+watch(rawBoxed, () => {
+  rawCount.value += 1
+}, { deep: true })
+watch(() => [item], () => {
+  handedCount.value += 1
+}, { deep: true })
+
+function itemChange() {
+  item.value = 'apple'
+}
+
+const firstDict = { child: { n: 0 } }
+const secondDict = { child: { n: 0 } }
+const shallowFirst = reactive({ a: shallowReactive(firstDict), b: reactive(firstDict) })
+const deepFirst = reactive({ b: reactive(secondDict), a: shallowReactive(secondDict) })
+const shallowCount = ref(0)
+const deepCount = ref(0)
+
+watch(shallowFirst, () => {
+  shallowCount.value += 1
+}, { deep: true })
+watch(deepFirst, () => {
+  deepCount.value += 1
+}, { deep: true })
+
+function viewsChange() {
+  shallowFirst.b.child.n += 1
+  deepFirst.b.child.n += 1
+}
 </script>
 
 <template>
@@ -231,4 +271,8 @@ function keptChange() {
   <p class="same">{{ same.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
   <p class="held">{{ held }}/{{ heldTwo }}/{{ heldGot }}</p>
   <button @click="keptChange">kept change</button>
+  <p class="refs">{{ item }} {{ boxedCount }}/{{ rawCount }}/{{ handedCount }}</p>
+  <button @click="itemChange">item change</button>
+  <p class="views">{{ shallowCount }}/{{ deepCount }}</p>
+  <button @click="viewsChange">views change</button>
 </template>

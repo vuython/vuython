@@ -326,31 +326,51 @@ def _sourced(source, deep):
 
 
 def _walked(source, depth):
-    """A getter or a ref watched deep: a view it hands walked as the view
-    itself would be, as Vue walks the reactive object a getter hands."""
+    """A getter or a ref watched deep: what it hands walked, as Vue walks what
+    a getter hands."""
 
     def read():
         value = source.value if is_ref(source) else source()
-        if isinstance(value, _Reactive):
-            _walk(value, {}, depth)
+        _walk(value, {}, depth)
         return value
 
     return read
 
 
-def _walk(view, seen, depth):
-    """What a deep watcher reads of a view: each container it holds, through
-    its own view, down to `depth` levels, again when a path leaves it more of
-    them than the one before, as Vue's reads each property of a reactive
-    object."""
-    if seen.get(id(view._target), 0) >= depth:
+# The containers a deep watcher walks into, as Vue's traverse() walks arrays,
+# sets, maps and plain objects.
+_WALKED = (list, tuple, set, frozenset, dict)
+
+
+def _walk(value, seen, depth):
+    """What a deep watcher reads of what it watches, down to `depth` levels, as
+    Vue's traverse() reads: a view, through its own reads, and what it holds; a
+    ref's value; what a container holds, unless mark_raw() marked it. Each
+    again when a path leaves it more levels than the one before: a view by
+    itself, as Vue keeps a proxy apart from another of the same object."""
+    if depth <= 0:
         return
-    seen[id(view._target)] = depth
-    view._read()
-    if depth == 1:
+    if isinstance(value, _Reactive):
+        target = value._target
+    elif isinstance(value, _WALKED) and not _is_raw(value):
+        target = value
+    elif is_ref(value):
+        target = None
+    else:
         return
-    for one in view.values() if isinstance(view._target, dict) else view:
-        if isinstance(one, _Reactive):
+    if seen.get(id(value), 0) >= depth:
+        return
+    seen[id(value)] = depth
+    if target is None:
+        held = (value.value,)
+    elif depth == 1:
+        if target is not value:
+            value._read()
+        return
+    else:
+        held = value.values() if isinstance(target, dict) else value
+    for one in held:
+        if not isinstance(one, (str, int, float)):
             _walk(one, seen, depth - 1)
 
 
