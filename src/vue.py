@@ -125,6 +125,9 @@ class _Reactive:
         # Made now, followed from its first read: a view writes nothing of its
         # own once a container holds it, where a read would change that one.
         object.__setattr__(self, "_wholly", _follow_whole(target))
+        # Followed by its own reads: what a ref, a computed or a prop holds of
+        # it, and a deep watcher of Vue's, goes no further, as Vue's proxy.
+        mark_raw(self)
 
     def _read(self):
         return self._follows.value
@@ -270,19 +273,19 @@ def readonly(target):
     """Vue's readonly(): of a list or a dict of Python's, or of a view of one, a
     view that reads as reactive() does and writes nothing; Vue's own of
     anything else."""
+    if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
+        return _Readonly(target._target, True)
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
-    if isinstance(target, _Reactive):
-        return _Readonly(target._target, True)
     return _Readonly(target) if isinstance(target, _CONTAINERS) else _readonly(target)
 
 
 def shallow_readonly(target):
     """Vue's shallowReadonly(): the container read-only, what it holds as it is."""
+    if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
+        return _ShallowReadonly(target._target, True)
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
-    if isinstance(target, _Reactive):
-        return _ShallowReadonly(target._target, True)
     return _ShallowReadonly(target) if isinstance(target, _CONTAINERS) else _shallow_readonly(target)
 
 

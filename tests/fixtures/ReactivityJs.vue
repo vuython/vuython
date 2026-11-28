@@ -147,6 +147,8 @@ const onGot = () => {
 watch(() => nested, onGot, { deep: true })
 watch(() => nested.child, onGot, { deep: 1 })
 watch(shallowRef(nested), onGot, { deep: true })
+watch(ref(nested), onGot, { deep: true })
+watch(computed(() => nested), onGot, { deep: true })
 </script>
 
 <template>

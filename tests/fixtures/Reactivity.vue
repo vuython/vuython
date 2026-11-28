@@ -173,6 +173,8 @@ def on_got(*_):
 watch(lambda: nested, on_got, deep=True)
 watch(lambda: nested["child"], on_got, deep=1)
 watch(shallow_ref(nested), on_got, deep=True)
+watch(ref(nested), on_got, deep=True)
+watch(computed(lambda: nested), on_got, deep=True)
 </script>
 
 <template>
