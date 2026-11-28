@@ -490,19 +490,40 @@ function templateFunctions(template, script, source) {
     // A name of the script's that is not known for a ref, which a function of
     // its own may have made one, `doubled = doubled_ref(count)`: written
     // through `.value` when it holds one, as Vue writes a name it cannot tell.
+    // One of several targets or of a group, `first, second = second, first`,
+    // `a = b = 0`: the value unpacked into names of the handler's own, then
+    // each written so, in its turn.
     const maybeRefs = (def, names, line) => {
         const tree = pythonTree(def, source, line, false);
         const { begin, end } = places(def);
         const fixes = [];
+        let made = 0;
 
         walk(tree.body[0].body, (node) => {
-            const target = is(node, 'Assign') && node.targets.length === 1 ? node.targets[0] : is(node, 'AugAssign') ? node.target : null;
+            const pad = ' '.repeat(node.col_offset);
+            const target = is(node, 'Assign') && node.targets.length === 1 ? node.targets[0] : is(node, 'AugAssign') || (is(node, 'AnnAssign') && node.value) ? node.target : null;
 
-            if (!target || !is(target, 'Name') || !names.has(target.id)) return;
+            if (target && is(target, 'Name')) {
+                if (!names.has(target.id)) return;
 
-            const write = def.slice(end(target), end(node));
+                const write = def.slice(end(target), end(node));
 
-            fixes.push({ from: begin(node), to: end(node), text: `if _vy_is_ref(${target.id}): ${target.id}.value${write}\n${' '.repeat(node.col_offset)}else: ${target.id}${write}` });
+                fixes.push({ from: begin(node), to: end(node), text: `if _vy_is_ref(${target.id}): ${target.id}.value${write}\n${pad}else: ${target.id}${write}` });
+                return;
+            }
+            if (!is(node, 'Assign')) return;
+
+            const held = [];
+            let writes = '';
+
+            for (const one of node.targets) walk(one, (name) => is(name, 'Name') && names.has(name.id) && held.push(name));
+            for (const name of held) {
+                const own = `_vy_w${made++}`;
+
+                fixes.push({ from: begin(name), to: end(name), text: own });
+                writes += `\n${pad}if _vy_is_ref(${name.id}): ${name.id}.value = ${own}\n${pad}else: ${name.id} = ${own}`;
+            }
+            if (writes) fixes.push({ from: end(node), to: end(node), text: writes });
         });
         return edited(def, fixes);
     };

@@ -37,6 +37,12 @@ const vTint = {
 function vMark(el, binding) {
   el.setAttribute('data-mark', `${binding.arg} ${binding.value}`)
 }
+
+function both() {
+  return [ref('pear'), ref('apple')]
+}
+
+const [first, second] = both()
 </script>
 
 <template>
@@ -47,4 +53,8 @@ function vMark(el, binding) {
   <button @click="doubled = 10">Ten</button>
   <button @click="measure">Measure</button>
   <ul><li v-for="line in log">{{ line }}</li></ul>
+  <p class="pair">{{ first }}/{{ second }}</p>
+  <button @click="[first, second] = [second, first]">Swap</button>
+  <button @click="[first, [second]] = ['fig', ['kiwi']]">Nested</button>
+  <button @click="first = second = 'lime'">Chained</button>
 </template>

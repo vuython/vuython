@@ -45,6 +45,13 @@ v_tint = {
 
 def v_mark(el, binding):
     el.setAttribute("data-mark", f"{binding.arg} {binding.value}")
+
+
+def both():
+    return ref("pear"), ref("apple")
+
+
+first, second = both()
 </script>
 
 <template>
@@ -55,4 +62,8 @@ def v_mark(el, binding):
   <button @click="doubled = 10">Ten</button>
   <button @click="measure">Measure</button>
   <ul>{% for line in log %}<li>{{ line }}</li>{% endfor %}</ul>
+  <p class="pair">{{ first }}/{{ second }}</p>
+  <button @click="first, second = second, first">Swap</button>
+  <button @click="first, [second] = 'fig', ['kiwi']">Nested</button>
+  <button @click="first = second = 'lime'">Chained</button>
 </template>
