@@ -577,7 +577,9 @@ function snakeProps(props) {
             if (scope?.active === false) return target[name];
             if (!followers.has(name)) followers.set(name, scope ? scope.run(follower) : follower());
             return followers.get(name)(target[name]);
-        }
+        },
+        // `"filter_key" in props`, of Vue's `filterKey`, as it is read.
+        has: (target, key) => (typeof key === 'string' ? camel(key) : key) in target
     });
 }
 
