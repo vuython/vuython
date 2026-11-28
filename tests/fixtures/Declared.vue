@@ -4,6 +4,7 @@ import Greeting
 import Stepper
 import Panel
 import Labelled
+import Kept
 
 label = ref("Steps")
 n = ref(2)
@@ -45,6 +46,14 @@ handlers = ref({"click": count_click})
 def drop_tables():
     optional.value = None
     handlers.value = None
+
+
+pulse = ref(0)
+kept_seen = []
+
+
+def keep_ref(el):
+    kept_seen.append(el is not None)
 </script>
 
 <template>
@@ -67,4 +76,7 @@ def drop_tables():
   <p class="clicks">{{ clicks }}</p>
   <button v-on="handlers">Counted</button>
   <button @click="drop_tables">Drop</button>
+  <Kept :key="(pulse * 0 + 1) / 2" :ref="keep_ref" />
+  <button @click="pulse += 1">Pulse</button>
+  <p class="kept-seen">{{ 'seen' if kept_seen else 'unseen' }} {{ pulse }}</p>
 </template>

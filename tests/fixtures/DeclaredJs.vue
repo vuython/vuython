@@ -4,6 +4,7 @@ import GreetingJs from './GreetingJs.vue'
 import StepperJs from './StepperJs.vue'
 import PanelJs from './PanelJs.vue'
 import LabelledJs from './LabelledJs.vue'
+import KeptJs from './KeptJs.vue'
 
 const label = ref('Steps')
 const n = ref(2)
@@ -43,6 +44,13 @@ function dropTables() {
   optional.value = undefined
   handlers.value = undefined
 }
+
+const pulse = ref(0)
+const keptSeen = []
+
+function keepRef(el) {
+  keptSeen.push(el !== null)
+}
 </script>
 
 <template>
@@ -65,4 +73,7 @@ function dropTables() {
   <p class="clicks">{{ clicks }}</p>
   <button v-on="handlers">Counted</button>
   <button @click="dropTables">Drop</button>
+  <KeptJs :key="(pulse * 0 + 1) / 2" :ref="keepRef" />
+  <button @click="pulse += 1">Pulse</button>
+  <p class="kept-seen">{{ keptSeen.length ? 'seen' : 'unseen' }} {{ pulse }}</p>
 </template>

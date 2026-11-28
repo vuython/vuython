@@ -642,8 +642,10 @@ function templateFunctions(template, script, source) {
             } else if (prop.name === 'bind') {
                 // An element's attribute as the page takes it; a component's
                 // prop as Python holds it, the same object, which the child
-                // follows; a component's props spread, `v-bind="attrs"`.
-                const plain = !component || ['class', 'style'].includes(prop.arg?.content);
+                // follows; a component's props spread, `v-bind="attrs"`. What
+                // Vue reads of a component itself as it reads it of an element:
+                // its class, its style, its key and its ref.
+                const plain = !component || ['class', 'style', 'key', 'ref'].includes(prop.arg?.content);
                 const call = make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : prop.arg ? '' : '_vy_spread', line });
 
                 edits.push({ ...at, text: short ? `="${call}"` : call });
