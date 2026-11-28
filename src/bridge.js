@@ -375,6 +375,7 @@ const api = {
         if (deep) DEEP.add(view);
     },
     _raw: raw,
+    _is_slice: (value) => $B.get_class(value) === _b_.slice,
     // A value written into a container, as a view of reactive() stores it;
     // over a ref a dict holds, if it is no ref, not written, the ref handed
     // back to be written through, as Vue's reactive object writes it. None

@@ -473,6 +473,14 @@ def relabel():
     label_row["label"] = "apple"
 
 
+locked_rows = readonly(["pear", ["fig"]])
+sliced = locked_rows[:]
+copied = locked_rows.copy()
+sliced[0] = "apple"
+copied[0] = "apple"
+slice_flags = [type(sliced) is list, is_readonly(sliced[1]), is_reactive(reactive(["a", ["b"]])[:]), is_reactive(reactive(["a", ["b"]])[:][1])]
+
+
 def stored_flags():
     held = to_raw(stored)
     child = to_raw(stored_child)
@@ -540,4 +548,5 @@ def stored_flags():
   <button @click="store">store</button>
   <p class="unwrapped">{{ label_row["label"] }}:{{ label_counts[0] }}/{{ label_counts[1] }}/{{ label_counts[2] }}</p>
   <button @click="relabel">relabel</button>
+  <p class="sliced">{{ locked_rows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ ', '.join(str(one) for one in slice_flags) }}</p>
 </template>

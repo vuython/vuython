@@ -382,6 +382,13 @@ function relabel() {
   labelRow.label = 'apple'
 }
 
+const lockedRows = readonly(['pear', ['fig']])
+const sliced = lockedRows.slice()
+const copied = [...lockedRows]
+sliced[0] = 'apple'
+copied[0] = 'apple'
+const sliceFlags = [Array.isArray(sliced) && !isProxy(sliced), isReadonly(sliced[1]), isReactive(reactive(['a', ['b']]).slice()), isReactive(reactive(['a', ['b']]).slice()[1])]
+
 function storedFlags() {
   const held = toRaw(stored)
   const child = toRaw(storedChild)
@@ -450,4 +457,5 @@ function storedFlags() {
   <button @click="store">store</button>
   <p class="unwrapped">{{ labelRow.label }}:{{ labelCounts[0] }}/{{ labelCounts[1] }}/{{ labelCounts[2] }}</p>
   <button @click="relabel">relabel</button>
+  <p class="sliced">{{ lockedRows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ sliceFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>
