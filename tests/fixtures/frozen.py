@@ -13,7 +13,7 @@ def write():
     frozen.get("row")["n"] = 2
     frozen.copy()["row"]["n"] = 3
     dict(frozen.items())["row"]["n"] = 4
-    frozen.values()[2]["n"] = 5
+    list(frozen.values())[2]["n"] = 5
     return repr(state)
 
 

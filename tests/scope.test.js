@@ -129,13 +129,14 @@ it("hands back pop's default of a key a dict holds not as the caller handed it, 
 
 // What CPython's list holds after the same writes.
 it('extends a list through its view item by item, as CPython does, what came before an error kept, the list itself at once', () => {
-    expect([...extended()]).toEqual(['[1, 7]', '[1, 1]']);
+    expect([...extended()]).toEqual(['[1, 7]', '[1, 8]', '[1, 1]']);
 });
 
 // What CPython's dict holds, and raises, after the same writes.
 it('updates a dict through its view pair by pair, as CPython does, what came before an error kept, an object of JavaScript\'s as the dict reads it', () => {
     expect([...updated()]).toEqual([
         "{'a': 1, 'x': 7}",
+        "{'a': 1, 'y': 8}",
         'ValueError: dictionary update sequence element #1 has length 3; 2 is required',
         'TypeError: object is not iterable',
         'TypeError: update expected at most 1 argument, got 2',

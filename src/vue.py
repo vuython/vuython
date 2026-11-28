@@ -68,6 +68,7 @@ from _vue import (
     _unwrapped,
     _readonly_child,
     _traverse,
+    _hands_other,
 )
 
 __all__ = [
@@ -183,29 +184,104 @@ class _Reactive:
     def __delitem__(self, key):
         del self._target[key]
 
+    # No name of its own, as the container has none: the container's error.
+    def __setattr__(self, name, value):
+        setattr(self._target, name, value)
+
+    def __delattr__(self, name):
+        delattr(self._target, name)
+
     # A dict's keys as it holds them, as `keys()` hands them, a ref among them.
     def __iter__(self):
         if isinstance(self._target, dict):
             return iter(self._read())
         return iter([self._held(one) for one in self._read()])
 
+    def __reversed__(self):
+        if isinstance(self._target, dict):
+            return reversed(self._read())
+        return iter([self._held(one) for one in reversed(self._read())])
+
     def __len__(self):
         return len(self._read())
 
+    # What the view hands compared, a ref a dict holds by its value, as
+    # `state["label"]` reads it.
     def __contains__(self, item):
-        return item in (self._whole() if isinstance(self._target, list) else self._read())
+        return item in (_compared(self) if isinstance(self._target, list) else self._read())
 
     def __bool__(self):
         return bool(self._read())
 
     def __eq__(self, other):
-        return self._whole() == (other._whole() if isinstance(other, _Reactive) else other)
+        return _compared(self) == _compared(other)
+
+    def __lt__(self, other):
+        return _compared(self) < _compared(other)
+
+    def __le__(self, other):
+        return _compared(self) <= _compared(other)
+
+    def __gt__(self, other):
+        return _compared(self) > _compared(other)
+
+    def __ge__(self, other):
+        return _compared(self) >= _compared(other)
+
+    # Python's operators of the container, on what the view hands: a new
+    # container of their own; in place, through the view's own writes.
+    def __add__(self, other):
+        return self.copy() + other
+
+    def __radd__(self, other):
+        return other + self.copy()
+
+    def __iadd__(self, other):
+        if not isinstance(self._target, list):
+            return self.copy() + other
+        self.extend(other)
+        return self
+
+    def __mul__(self, other):
+        return self.copy() * other
+
+    def __rmul__(self, other):
+        return other * self.copy()
+
+    def __imul__(self, other):
+        if not isinstance(self._target, list):
+            return self.copy() * other
+        self[:] = self.copy() * other
+        return self
+
+    def __or__(self, other):
+        return self.copy() | other
+
+    def __ror__(self, other):
+        return other | self.copy()
+
+    def __ior__(self, other):
+        if not isinstance(self._target, dict):
+            return self.copy() | other
+        self.update(other)
+        return self
 
     def __repr__(self):
         return repr(self._whole())
 
 
-# The methods of a container that compare what it holds, read all of.
+def _compared(value):
+    """What a comparison reads of a view: what it hands of each, a container of
+    its own, a ref a dict holds by its value; the container, read all of,
+    where it hands at no depth other than it holds, the same, and faster. Any
+    other value as it is."""
+    if not isinstance(value, _Reactive):
+        return value
+    return value.copy() if _hands_other(value) else value._whole()
+
+
+# The methods of a container that compare what it holds, on what the view
+# hands of each.
 _WHOLE = {"count", "index"}
 
 # What a dict hands back for a key it holds not, told from any value it holds.
@@ -216,23 +292,23 @@ def _reading(view, name):
     """A method that reads a container, which reads the view at its call, as
     Vue's own methods of a reactive object do, wherever it was taken off it;
     what it hands back of what the container holds read through the view as an
-    item is: `get`, and the copy, the values and the items. The default `get`
-    is handed, for a key the dict holds not, as it is, as the dict hands it
-    back."""
+    item is: `get`, and the copy, the values and the items, of a dict of its
+    own, and what `count` and `index` compare. The default `get` is handed,
+    for a key the dict holds not, as it is, as the dict hands it back."""
     held = view._held
-    read = view._whole if name in _WHOLE else view._read
+    read = view._read
 
     def method(*args, **kwargs):
+        if name in _WHOLE:
+            return getattr(_compared(view), name)(*args, **kwargs)
+        if name in ("values", "items"):
+            return getattr({key: held(one) for key, one in read().items()}, name)(*args, **kwargs)
         if name == "get" and len(args) == 2 and not kwargs:
             found = read().get(args[0], _ABSENT)
             return args[1] if found is _ABSENT else held(found)
         found = getattr(read(), name)(*args, **kwargs)
         if name == "get":
             return held(found)
-        if name == "values":
-            return [held(one) for one in found]
-        if name == "items":
-            return [(key, held(one)) for key, one in found]
         if name == "copy":
             return {key: held(one) for key, one in found.items()} if isinstance(found, dict) else [held(one) for one in found]
         return found
@@ -245,7 +321,19 @@ def _writing(view, name, found):
     it hands back of what the container held read through the view as an item
     is, as Vue's own hand back a reactive child: `setdefault`'s, `pop`'s and
     `popitem`'s; the default `pop` is handed, for a key the dict holds not, as
-    it is."""
+    it is. What `remove` compares, what the view hands of each."""
+    if name == "remove" and isinstance(view._target, list):
+
+        def remove(value):
+            # Read as a write reads, followed by nothing.
+            target = view._target
+            try:
+                at = ([view._held(one) for one in target] if _hands_other(view) else target).index(value)
+            except ValueError:
+                raise ValueError("list.remove(x): x not in list") from None
+            del view[at]
+
+        return remove
     if name not in ("setdefault", "pop", "popitem"):
         return found
     held = view._held

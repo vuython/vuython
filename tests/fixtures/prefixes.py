@@ -18,14 +18,20 @@ def kept(write, made):
 
 
 def extended():
+    def plus(rows):
+        rows += raising(8)
+
     # The list itself extended once.
     rows = reactive([1])
     rows.extend(to_raw(rows))
-    return [kept(lambda rows: rows.extend(raising(7)), lambda: [1]), repr(rows)]
+    return [kept(lambda rows: rows.extend(raising(7)), lambda: [1]), kept(plus, lambda: [1]), repr(rows)]
 
 
 def updated():
-    out = [kept(lambda state: state.update(raising(("x", 7))), lambda: {"a": 1})]
+    def merged(state):
+        state |= raising(("y", 8))
+
+    out = [kept(lambda state: state.update(raising(("x", 7))), lambda: {"a": 1}), kept(merged, lambda: {"a": 1})]
     for args in (([("k", 1), "abc"],), ([1],), ({}, {})):
         try:
             reactive({}).update(*args)

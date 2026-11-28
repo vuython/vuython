@@ -424,6 +424,8 @@ const api = {
         if (ownObject(value)) traverse(value, Number(depth));
     },
     // A slice of a list a view follows; a dict's key of that class is a key.
+    // Whether a view hands, at any depth, other than it holds.
+    _hands_other: (view) => holding(VIEWS.get(view), handedOther),
     _is_slice: (value, view) => $B.get_class(value) === _b_.slice && Array.isArray(VIEWS.get(view)),
     // A value written into a container, as a view of reactive() stores it;
     // over a ref a dict holds, if it is no ref, not written, the ref handed
@@ -463,16 +465,19 @@ registerModule('_vue', api);
 let shown = (value) => value;
 let displayed = (value) => value;
 
-// Whether a value holds a ref, at any depth of its lists, tuples, dicts and
-// views of `vue.py`'s, each looked at once.
-function holdsRef(value, seen = new Set()) {
-    if (Vue.isRef(value)) return true;
-    if (VIEWS.has(value)) return holdsRef(VIEWS.get(value), seen);
+// Whether a value holds what `found` finds, at any depth of its lists, tuples,
+// dicts and views of `vue.py`'s, each looked at once.
+function holding(value, found, seen = new Set()) {
+    if (found(value)) return true;
+    if (VIEWS.has(value)) return holding(VIEWS.get(value), found, seen);
     if (typeof value !== 'object' || value === null || seen.has(value)) return false;
     seen.add(value);
-    if (Array.isArray(value)) return value.some((one) => holdsRef(one, seen));
-    return $B.is_dict(value) && pyEntries(value).some(([, one]) => holdsRef(one, seen));
+    if (Array.isArray(value)) return value.some((one) => holding(one, found, seen));
+    return $B.is_dict(value) && pyEntries(value).some(([, one]) => holding(one, found, seen));
 }
+
+// What a view hands as other than it holds: a ref, an object of JavaScript's.
+const handedOther = (value) => Vue.isRef(value) || (ownObject(value) && !VIEWS.has(value));
 
 // What `{{ }}` shows of a value: Python's text, nothing for None; of a ref,
 // what it holds, as Vue shows one, within a list, a tuple, a dict or a view
@@ -484,7 +489,7 @@ const text = (value) =>
           ? value
           : Vue.isRef(value)
             ? text(value.value)
-            : pyStr(typeof value === 'object' && holdsRef(value) ? displayed(value) : value);
+            : pyStr(typeof value === 'object' && holding(value, Vue.isRef) ? displayed(value) : value);
 
 // Brylters' filters, `{{ slugify(title) }}`, starting from the text the
 // template shows of a value, as every filter of a template does.
