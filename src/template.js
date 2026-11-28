@@ -57,6 +57,17 @@ function* topLevel(text, sign, from = 0) {
     }
 }
 
+// Each place of the keyword `word`, `in`, in Python's text, as Python reads
+// one: a word of its own, whatever spaces or lines are around it, `in\nrows`
+// and `in(rows)`, not the `in` of `index`.
+const NAME = /\p{ID_Continue}/u;
+
+function* keyword(text, word, from = 0) {
+    for (const at of topLevel(text, word, from)) {
+        if (!NAME.test(text[at - 1] ?? '') && !NAME.test(text[at + word.length] ?? '')) yield at;
+    }
+}
+
 // `x`, `i, x`, `(k, v)` or `(a, b), *rest`: a loop's names, as a host
 // unpacks an item, each tuple of Python a list, `[[a, b], ...rest]`.
 function loopTarget(text) {
@@ -133,7 +144,7 @@ export function readTemplate(text, { name = 'template', source = '', line: first
 
         if (REFUSED[word]) fail(`{% ${word} %} has no place here: ${REFUSED[word]}`, at);
         if (word === 'for') {
-            const [cut] = topLevel(rest, ' in ');
+            const [cut] = keyword(rest, 'in');
 
             if (cut === undefined) fail('a loop is written `{% for name in values %}`', at);
             // Jinja's loop that calls itself on an item's children.
@@ -142,11 +153,11 @@ export function readTemplate(text, { name = 'template', source = '', line: first
             // Jinja's filter of a loop, `{% for x in xs if x.ok %}`: an `if`
             // with no `else` after it, the values that pass it.
             const names = rest.slice(0, cut).trim();
-            let iter = rest.slice(cut + 4);
-            const [test] = topLevel(iter, ' if ');
+            let iter = rest.slice(cut + 'in'.length);
+            const [test] = keyword(iter, 'if');
 
-            if (test !== undefined && ![...topLevel(iter, ' else ', test)].length) {
-                iter = `[(${names}) for ${names} in ${iter.slice(0, test)} if ${iter.slice(test + 4)}]`;
+            if (test !== undefined && ![...keyword(iter, 'else', test)].length) {
+                iter = `[(${names}) for ${names} in ${iter.slice(0, test)} if ${iter.slice(test + 'if'.length)}]`;
             }
 
             const node = { kind: 'for', target: loopTarget(names), iter, children: [], empty: null, at, lines, bodyAt: end };

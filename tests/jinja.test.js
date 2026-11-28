@@ -31,7 +31,8 @@ const JINJA = {
         s18: '<a href="/books/1" class="b1 first">Dune</a><a href="/books/2" class="b2 ">Hyperion</a><a href="/books/3" class="b3 ">Ubik</a>',
         s19: '<b>first</b><b>2</b><b>last</b>',
         s20: '<span>pear</span>',
-        s21: '<span>1 pear</span>'
+        s21: '<span>1 pear</span>',
+        s22: '<b>Dune</b><b>Ubik</b><i>0</i><i>1</i>'
     },
     added: {
         s1: '<ul><li :key="book.id">Dune (1965)</li><li :key="book.id">Hyperion (1989)</li><li :key="book.id">Ubik (1969)</li><li :key="book.id">Solaris (1961)</li></ul>',
@@ -54,7 +55,8 @@ const JINJA = {
         s18: '<a href="/books/1" class="b1 first">Dune</a><a href="/books/2" class="b2 ">Hyperion</a><a href="/books/3" class="b3 ">Ubik</a><a href="/books/4" class="b4 ">Solaris</a>',
         s19: '<b>first</b><b>2</b><b>3</b><b>last</b>',
         s20: '<span>pear</span>',
-        s21: '<span>1 pear</span>'
+        s21: '<span>1 pear</span>',
+        s22: '<b>Dune</b><b>Ubik</b><b>Solaris</b><i>0</i><i>1</i>'
     }
 };
 

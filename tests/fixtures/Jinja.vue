@@ -37,5 +37,8 @@ fruits = iter(["pear"])
 <section id="s19">{% for book in books %}{% if loop.first %}<b>first</b>{% elif loop.last %}<b>last</b>{% else %}<b>{{ loop.index }}</b>{% endif %}{% endfor %}</section>
 <section id="s20">{% for row in rows %}<span>{{ row }}</span>{% else %}<em>empty</em>{% endfor %}</section>
 <section id="s21">{% for row in fruits %}<span>{{ loop.index }} {{ row }}</span>{% else %}<em>empty</em>{% endfor %}</section>
+<section id="s22">{% for book
+  in books
+  if book.year < 1970 %}<b>{{ book.title }}</b>{% endfor %}{% for n in(range(2)) %}<i>{{ n }}</i>{% endfor %}</section>
 <button @click="books.append({'id': 4, 'title': 'Solaris', 'year': 1961, 'tags': ['sf']})">add</button>
 </template>
