@@ -29,6 +29,14 @@ function tell(event) {
 }
 
 const many = { click: [add, tell] }
+const picked = ref('')
+
+function pick(event) {
+  picked.value += event.type
+}
+
+const handlers = { pick }
+const boxes = [{ go: pick }]
 </script>
 
 <template>
@@ -36,6 +44,8 @@ const many = { click: [add, tell] }
   <button class="swap" @click="swap">swap</button>
   <button class="listened" v-on="listeners">{{ count }}</button>
   <button class="many" v-on="many">{{ told }}</button>
+  <button class="indexed" @click="handlers['pick']">{{ picked }}</button>
+  <button class="nested" @click="boxes[0]['go']">{{ picked }}</button>
   <span v-bind="attributes">bound</span>
   <ItemsJs v-bind="listed"></ItemsJs>
   <component :is="PanelJs"></component>

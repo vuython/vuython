@@ -429,9 +429,11 @@ function templateFunctions(template, script, source) {
         return kind === 'handler' && scope.length ? `($event) => vuython.${name}($event, ${scope.join(', ')})` : kind === 'handler' ? `vuython.${name}` : `vuython.${name}(${scope.join(', ')})`;
     };
 
-    // A handler of a function, a method's name or a lambda, is the function
-    // called with the event, if it takes one; of statements, they run. Vue's
-    // `$event` and `$emit` are the handler's event and the component's emit.
+    // A handler of a function, a name, an attribute or an item that holds one,
+    // `handlers["pick"]`, or a lambda, as Vue tells a member expression or a
+    // function from a statement, is the function called with the event, if it
+    // takes one; of statements, they run. Vue's `$event` and `$emit` are the
+    // handler's event and the component's emit.
     // Statements a `;` puts on one line, `a = 1; b = 2`, each on its own, which
     // the write of a name that may hold a ref makes two of.
     const handlerBody = (code, line) => {
@@ -439,7 +441,7 @@ function templateFunctions(template, script, source) {
         const tree = pythonTree(text, source, line).body;
         const { begin, end } = places(text);
 
-        if (tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute', 'Lambda')) return `return _vy_handle(${text.trim()}, event)`;
+        if (tree.length === 1 && is(tree[0], 'Expr') && is(tree[0].value, 'Name', 'Attribute', 'Subscript', 'Lambda')) return `return _vy_handle(${text.trim()}, event)`;
         return tree.map((one) => text.slice(begin(one), end(one))).join('\n');
     };
 
