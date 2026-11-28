@@ -35,7 +35,7 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 
 // The helpers the template's functions call, imported once.
 const HELPERS = [
-    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, spread as _vy_spread, listeners as _vy_listeners, listener as _vy_listener, through as _vy_through',
+    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, spread as _vy_spread, named as _vy_named, listeners as _vy_listeners, listener as _vy_listener, through as _vy_through',
     'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
     'from vue import _write as _vy_write, _unview as _vy_unview, _loops as _vy_loops'
 ].join('\n');
@@ -606,6 +606,15 @@ function templateFunctions(template, script, source) {
                 const name = `v_${prop.name.replace(/-/g, '_')}`;
 
                 if (script.bindings.has(name) || script.imported.has(name)) directives.add(name);
+            }
+            // `:[attribute]="colors"` on a component, a prop of the name Python
+            // evaluates, its value taken as that name says, as a name written
+            // out is: the pair `v-bind` of an object of its own.
+            if (component && prop.type === DIRECTIVE && prop.name === 'bind' && prop.arg && !prop.arg.isStatic && prop.exp && !prop.modifiers.length) {
+                const call = make({ kind: 'value', code: `_vy_named((${prop.arg.content}), (${prop.exp.content}))`, scope: inner, line: prop.exp.loc.start.line });
+
+                edits.push({ from: prop.loc.start.offset - start, to: prop.loc.end.offset - start, text: `v-bind="${call}"` });
+                continue;
             }
             // `:[attribute_name]`, `@[event_name]`, `#[slot_name]`: a name of
             // Python's, between brackets that Vue reads with no space in.

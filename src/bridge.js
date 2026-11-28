@@ -534,6 +534,12 @@ const plain = (value) => (value === NONE ? undefined : plainData(typeof value ==
 const isOn = (key) => /^on[^a-z]/.test(key);
 const listener = (fn) => (fn === NONE ? undefined : Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn));
 
+// A component's prop as Vue reads it of its name, whether the template writes
+// the name, spreads it or evaluates it: its class and style as the page takes
+// them, its key and its ref as Vue takes them of an element, a listener as one
+// of `v-on`, any other as Python holds it, None as undefined.
+const bound = (key, value) => (isOn(key) ? listener(value) : ['class', 'style', 'key', 'ref'].includes(key) ? plain(value) : vueValue(value));
+
 // What Vue spreads of a mapping, `v-bind="attrs"`, `v-on="listeners"`: its
 // entries as Python's `dict()` reads them, a view's through its own reads,
 // each made what `each` makes of it, into an object of its own. Anything else,
@@ -563,12 +569,13 @@ registerModule('_vuython', {
     each,
     given,
     handle: (fn, event) => pyHandler(fn)(event),
-    // `v-bind="attrs"` on a component, its props as Python holds them, its
-    // class and style as the page takes them, in an object of its own at
-    // each render, which Vue compares with the one before, as it copies a
-    // reactive object it spreads.
-    // A listener among them, `{"onDone": choose}`, as one of `v-on`.
-    spread: (table) => spreading(table, (key, value) => (isOn(key) ? listener(value) : key === 'class' || key === 'style' ? plain(value) : vueValue(value))),
+    // `v-bind="attrs"` on a component, each prop as its name says, in an
+    // object of its own at each render, which Vue compares with the one
+    // before, as it copies a reactive object it spreads.
+    spread: (table) => spreading(table, bound),
+    // `:[attribute]="colors"` on a component, the prop of the name Python
+    // evaluates; none of a name of None, as Vue binds none of null.
+    named: (name, value) => (name === NONE ? {} : { [name]: bound(name, value) }),
     // `v-on="listeners"`, a dict of events: Vue's object of their handlers,
     // a list of them, `{"click": [choose, label]}`, each called.
     listeners: (table) => spreading(table, (key, fn) => listener(fn)),

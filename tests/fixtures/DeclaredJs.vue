@@ -71,6 +71,18 @@ const noAttribute = undefined
 const noEvent = undefined
 const emptyText = ref(undefined)
 const keptRows = ref([{ id: 'A', start: 10, visible: true }, { id: 'B', start: 20, visible: true }])
+const styleName = 'style'
+const colors = reactive({ color: 'red' })
+const listenerName = 'onDone'
+const namedDone = ref('idle')
+
+function chooseNamed(label) {
+  namedDone.value = label
+}
+
+function recolor() {
+  colors.color = 'blue'
+}
 </script>
 
 <template>
@@ -105,4 +117,9 @@ const keptRows = ref([{ id: 'A', start: 10, visible: true }, { id: 'B', start: 2
   <input class="empty" v-model="emptyText">
   <template v-for="row in keptRows" :key="row.id"><KeptJs v-if="row.visible" :label="row.id" :start="row.start" /></template>
   <button @click="keptRows.reverse()">Reverse</button>
+  <KeptJs :[styleName]="colors" />
+  <DoneJs :[listenerName]="chooseNamed" />
+  <p class="named">{{ namedDone }}</p>
+  <KeptJs v-bind="{ key: (pulse * 0 + 1) / 2, label: 'S', start: 5 }" />
+  <button @click="recolor">Recolor</button>
 </template>

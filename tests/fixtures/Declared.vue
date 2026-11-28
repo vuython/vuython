@@ -76,6 +76,18 @@ no_attribute = None
 no_event = None
 empty_text = ref(None)
 kept_rows = ref([{"id": "A", "start": 10, "visible": True}, {"id": "B", "start": 20, "visible": True}])
+style_name = "style"
+colors = reactive({"color": "red"})
+listener_name = "onDone"
+named_done = ref("idle")
+
+
+def choose_named(label):
+    named_done.value = label
+
+
+def recolor():
+    colors["color"] = "blue"
 </script>
 
 <template>
@@ -110,4 +122,9 @@ kept_rows = ref([{"id": "A", "start": 10, "visible": True}, {"id": "B", "start":
   <input class="empty" v-model="empty_text">
   {% for row in kept_rows %}{% if row.visible %}<Kept :key="row.id" :label="row.id" :start="row.start" />{% endif %}{% endfor %}
   <button @click="kept_rows.reverse()">Reverse</button>
+  <Kept :[style_name]="colors" />
+  <Done :[listener_name]="choose_named" />
+  <p class="named">{{ named_done }}</p>
+  <Kept v-bind="{'key': (pulse * 0 + 1) / 2, 'label': 'S', 'start': 5}" />
+  <button @click="recolor">Recolor</button>
 </template>
