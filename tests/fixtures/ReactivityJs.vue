@@ -290,6 +290,19 @@ function lockedWrite() {
 }
 
 const computedFlags = [isReadonly(chosen), isReadonly(double), isReadonly(toRef(() => 1))]
+const layered = reactive({ child: { label: 'pear' } })
+const shallowLayer = shallowReadonly(layered)
+const layeredLabel = computed(() => shallowLayer.child.label)
+const readLayer = readonly(shallowReactive({ child: { label: 'pear' } }))
+const layerFlags = [
+  isReactive(shallowLayer.child), isReadonly(shallowLayer.child),
+  isReactive(readLayer.child), isReadonly(readLayer.child),
+  isReactive(readLayer), shallowReadonly(layered) === shallowLayer
+]
+
+function layerChange() {
+  layered.child.label = 'apple'
+}
 </script>
 
 <template>
@@ -336,4 +349,6 @@ const computedFlags = [isReadonly(chosen), isReadonly(double), isReadonly(toRef(
   <p class="locked">{{ isReadonly(locked.child) ? 'True' : 'False' }} {{ isReactive(locked.child) ? 'True' : 'False' }} {{ locked.child.label }}</p>
   <button @click="lockedWrite">locked write</button>
   <p class="computed-flags">{{ computedFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
+  <p class="layers">{{ layeredLabel }} {{ layerFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
+  <button @click="layerChange">layer change</button>
 </template>

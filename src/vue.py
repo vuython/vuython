@@ -248,14 +248,20 @@ def _refused(operation, *args):
 
 class _Readonly(_Reactive):
     """readonly(): read as reactive() reads, what it holds read-only too, and
-    written, ignored with Vue's warning, as Vue's readonly()."""
+    written, ignored with Vue's warning, as Vue's readonly(). Of a view,
+    `inner` its kind, read through it, as Vue's readonly of a proxy reads
+    through that proxy: of reactive(), a reactive child made read-only; of
+    shallow_reactive(), the child as it is made read-only."""
 
-    def __init__(self, target, of_reactive=False):
+    def __init__(self, target, inner=None):
         super().__init__(target)
-        object.__setattr__(self, "_of_reactive", of_reactive)
+        object.__setattr__(self, "_inner", inner)
+
+    def _through(self, value):
+        return _view(value) if self._inner is _Reactive else value
 
     def _held(self, value):
-        return _readonly_view(value, self._of_reactive)
+        return _readonly_view(self._through(value))
 
     def __getattr__(self, name):
         if name in _WRITES:
@@ -270,10 +276,11 @@ class _Readonly(_Reactive):
 
 
 class _ShallowReadonly(_Readonly):
-    """shallow_readonly(): the container read-only, what it holds as it is."""
+    """shallow_readonly(): the container read-only, what it holds as the view
+    it reads through hands it, or as it is."""
 
     def _held(self, value):
-        return value
+        return self._through(value)
 
 
 _CONTAINERS = (list, dict)
@@ -301,25 +308,26 @@ def readonly(target):
     view that reads as reactive() does and writes nothing; Vue's own of
     anything else."""
     if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
-        return _one(_Readonly, target._target, True)
+        return _one(_Readonly, target._target, type(target))
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
     return _readonly_view(target) if isinstance(target, _CONTAINERS) else _readonly(target)
 
 
 def shallow_readonly(target):
-    """Vue's shallowReadonly(): the container read-only, what it holds as it is."""
+    """Vue's shallowReadonly(): the container read-only, what it holds as the
+    view it is made of hands it, or as it is."""
     if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
-        return _one(_ShallowReadonly, target._target, True)
+        return _one(_ShallowReadonly, target._target, type(target))
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
-    return _one(_ShallowReadonly, target, False) if isinstance(target, _CONTAINERS) else _shallow_readonly(target)
+    return _one(_ShallowReadonly, target, None) if isinstance(target, _CONTAINERS) else _shallow_readonly(target)
 
 
 def is_reactive(value):
     """Vue's isReactive(): a view of reactive(), and readonly() of one."""
     if isinstance(value, _Readonly):
-        return value._of_reactive
+        return value._inner is not None
     return isinstance(value, _Reactive) or _is_reactive(value)
 
 
@@ -461,15 +469,15 @@ def _view(value):
     return _one(_Reactive, value)
 
 
-def _readonly_view(value, of_reactive=False):
-    """A list or a dict read out of a readonly() view: read-only too, of a
-    view of reactive() when the view is; a view it holds made readonly() as
-    readonly() makes one, as Vue's readonly makes a reactive child of its own."""
+def _readonly_view(value):
+    """What a readonly() view hands, read-only too: a view made readonly() as
+    readonly() makes one, as Vue's readonly makes a reactive child of its own;
+    a list or a dict, of nothing reactive."""
     if isinstance(value, _Reactive):
         return readonly(value)
     if not isinstance(value, _CONTAINERS) or _is_raw(value):
         return value
-    return _one(_Readonly, value, of_reactive)
+    return _one(_Readonly, value, None)
 
 
 def _unview(value):

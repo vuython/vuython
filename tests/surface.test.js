@@ -40,7 +40,8 @@ it('ignores each write through readonly() with Vue\'s warning, as Vue does', () 
 });
 
 // What a dict's get, copy, values and items hand back is read through the
-// view as an item is: reactive, read-only, or, shallow, the container itself.
+// view as an item is: reactive, read-only, or, shallow, what the view it reads
+// through hands, the container itself of none, as Vue's.
 it('hands back through get what an item read hands back', () => {
-    expect(held()).toEqual([true, true, false]);
+    expect(held()).toEqual([true, true, true, false]);
 });

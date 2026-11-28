@@ -18,5 +18,11 @@ def write():
 
 
 def held():
-    """What a view's get hands back: a view of the same kind, or, shallow, the container itself."""
-    return [is_reactive(state.get("row")), is_readonly(frozen.get("row")), is_proxy(shallow_readonly(state).get("row"))]
+    """What a view's get hands back: a view of the same kind; shallow, what the
+    view it reads through hands, or the container itself."""
+    return [
+        is_reactive(state.get("row")),
+        is_readonly(frozen.get("row")),
+        is_reactive(shallow_readonly(state).get("row")),
+        is_proxy(shallow_readonly({"row": {"n": 1}}).get("row")),
+    ]

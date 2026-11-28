@@ -363,6 +363,19 @@ def locked_write():
 
 
 computed_flags = [is_readonly(chosen), is_readonly(double), is_readonly(to_ref(lambda: 1))]
+layered = reactive({"child": {"label": "pear"}})
+shallow_layer = shallow_readonly(layered)
+layered_label = computed(lambda: shallow_layer["child"]["label"])
+read_layer = readonly(shallow_reactive({"child": {"label": "pear"}}))
+layer_flags = [
+    is_reactive(shallow_layer["child"]), is_readonly(shallow_layer["child"]),
+    is_reactive(read_layer["child"]), is_readonly(read_layer["child"]),
+    is_reactive(read_layer), shallow_readonly(layered) is shallow_layer,
+]
+
+
+def layer_change():
+    layered["child"]["label"] = "apple"
 </script>
 
 <template>
@@ -409,4 +422,6 @@ computed_flags = [is_readonly(chosen), is_readonly(double), is_readonly(to_ref(l
   <p class="locked">{{ is_readonly(locked["child"]) }} {{ is_reactive(locked["child"]) }} {{ locked["child"]["label"] }}</p>
   <button @click="locked_write">locked write</button>
   <p class="computed-flags">{{ ', '.join(str(one) for one in computed_flags) }}</p>
+  <p class="layers">{{ layered_label }} {{ ', '.join(str(one) for one in layer_flags) }}</p>
+  <button @click="layer_change">layer change</button>
 </template>
