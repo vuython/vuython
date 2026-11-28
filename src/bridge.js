@@ -44,6 +44,15 @@ const skipped = (value) => value !== null && typeof value === 'object' && Boolea
 // makes, a list. What Vue keeps raw as it is, the same object at each write.
 const python = (value) => (skipped(value) ? value : pyData(value));
 
+// None and undefined, as the engine pairs them, at each door of the bridge:
+// what Vue or JavaScript is handed of Python's, None as undefined, a prop's
+// default taken, an attribute or a listener of no name left out, a flag
+// read by Python's truth; what a Python function is handed, undefined as
+// None, as what a function of the bridge hands back is, by the door
+// Bryntime publishes it through (`registerModule`).
+const vueValue = (value) => (value === NONE ? undefined : value);
+const pyValue = (value) => (value === undefined ? NONE : value);
+
 // The keywords a Python call handed, `watch(count, show, immediate=True)`,
 // those a `**options` handed too.
 function keywordsOf(args) {
@@ -67,7 +76,7 @@ function ref(value = NONE) {
     if (Vue.isRef(value)) return value;
 
     let held = value;
-    let handed = toReactive(held);
+    let handed = vueValue(toReactive(held));
     let wake = () => {};
     const bump = () => wake();
     const owner = [];
@@ -81,12 +90,15 @@ function ref(value = NONE) {
                 read();
                 return handed;
             },
-            // The same value again tells nobody, as Vue's own ref.
+            // The same value again tells nobody, as Vue's own ref, which
+            // compares the raw values first: an object of JavaScript's, or
+            // the proxy the ref handed of it, is the one it holds.
             set(next) {
+                if (Object.is(Vue.toRaw(next), held)) return;
                 next = python(next);
                 if (Object.is(next, held)) return;
                 held = next;
-                handed = toReactive(held);
+                handed = vueValue(toReactive(held));
                 track(skipped(held) ? NONE : held, bump, owner);
                 trigger();
             }
@@ -121,7 +133,7 @@ function follower() {
 // it gave before if it takes it, None the first time, as Vue hands it.
 function computed(fn) {
     const made = $B.is_dict(fn) ? Object.fromEntries(pyEntries(fn)) : null;
-    const getter = (get) => (previous) => given(0, get, previous === undefined ? NONE : previous);
+    const getter = (get) => (previous) => vueValue(given(0, get, pyValue(previous)));
     const inner = made
         ? Vue.computed({ get: getter(made.get), set: (next) => call(made.set, python(next)) })
         : Vue.computed(getter(fn));
@@ -221,7 +233,7 @@ function watchOptions(keywords, name) {
 
     for (const [key, value] of Object.entries(keywords)) {
         if (!WATCH_OPTIONS[key]) $B.RAISE(_b_.TypeError, `${name}() got an unexpected keyword argument '${key}'`);
-        options[WATCH_OPTIONS[key]] = key.startsWith('on_') ? pyHandler(value) : value;
+        options[WATCH_OPTIONS[key]] = key === 'immediate' || key === 'once' ? $B.$bool(value) : value === NONE ? undefined : key.startsWith('on_') ? pyHandler(value) : value;
     }
     return options;
 }
@@ -308,14 +320,14 @@ const customRef = (factory) =>
     Vue.customRef((track, trigger) => {
         const made = Object.fromEntries(pyEntries(call(factory, track, trigger)));
 
-        return { get: () => call(made.get), set: (next) => call(made.set, python(next)) };
+        return { get: () => vueValue(call(made.get)), set: (next) => call(made.set, python(next)) };
     });
 
 const api = {
     ref,
     _follow_alone: followAlone,
     _follow_whole: followWhole,
-    shallow_ref: (value = NONE) => Vue.shallowRef(value),
+    shallow_ref: (value = NONE) => Vue.shallowRef(vueValue(value)),
     trigger_ref: (value) => Vue.triggerRef(value),
     custom_ref: customRef,
     computed,
@@ -328,7 +340,7 @@ const api = {
     // as many of them as it takes; of a view watched, the view itself.
     watch(...args) {
         const [[from, then], keywords] = keywordsOf(args);
-        const handed = (value, one) => (WATCHED.has(one) ? one : value);
+        const handed = (value, one) => (WATCHED.has(one) ? one : pyValue(value));
         const shown = (value) => (!listed(from) ? handed(value, from) : value.length ? from.map((one, at) => handed(value[at], one)) : value);
 
         return Vue.watch(source(from), (now, before, cleanup) => pyHandler(then)(shown(now), before === undefined ? NONE : shown(before), cleanup), watchOptions(keywords, 'watch'));
@@ -346,8 +358,8 @@ const api = {
     watch_post_effect: (fn) => Vue.watchPostEffect(pyHandler(fn)),
     watch_sync_effect: (fn) => Vue.watchSyncEffect(pyHandler(fn)),
     on_watcher_cleanup: hook(Vue.onWatcherCleanup, 'on_watcher_cleanup'),
-    effect_scope: (detached = false) => Vue.effectScope(detached),
-    get_current_scope: () => Vue.getCurrentScope() ?? NONE,
+    effect_scope: (detached = false) => Vue.effectScope($B.$bool(detached)),
+    get_current_scope: () => Vue.getCurrentScope(),
     on_scope_dispose: hook(Vue.onScopeDispose, 'on_scope_dispose'),
     on_before_mount: hook(Vue.onBeforeMount, 'on_before_mount'),
     on_mounted: hook(Vue.onMounted, 'on_mounted'),
@@ -365,17 +377,19 @@ const api = {
     on_render_tracked: (fn) => Vue.onRenderTracked(pyHandler(fn)),
     on_render_triggered: (fn) => Vue.onRenderTriggered(pyHandler(fn)),
     next_tick: (fn = NONE) => (isPyCallable(fn) ? Vue.nextTick(() => run('next_tick()')(fn)) : Vue.nextTick()),
-    provide: (key, value) => Vue.provide(key, value),
+    provide: (key, value) => Vue.provide(key, vueValue(value)),
     // `inject(key, default_value, treat_default_as_factory)`: Vue's, its
     // parameters under their Python names, the default a Python function Vue
-    // calls when the third says so.
+    // calls when the third says so; with none, none handed, which Vue warns of
+    // when nothing provides the key.
     inject(...args) {
         const [[key, ...rest], keywords] = keywordsOf(args);
-        const [fallback = keywords.default_value ?? NONE, factory = keywords.treat_default_as_factory ?? false] = rest;
+        const [fallback = keywords.default_value, factory = keywords.treat_default_as_factory ?? false] = rest;
 
         for (const name of Object.keys(keywords)) {
             if (name !== 'default_value' && name !== 'treat_default_as_factory') $B.RAISE(_b_.TypeError, `inject() got an unexpected keyword argument '${name}'`);
         }
+        if (fallback === undefined) return Vue.inject(key);
         return $B.$bool(factory) && isPyCallable(fallback) ? Vue.inject(key, () => call(fallback), true) : Vue.inject(key, fallback);
     },
     has_injection_context: () => Vue.hasInjectionContext(),
@@ -389,16 +403,18 @@ const api = {
         const [[props, name = 'model_value'], keywords] = keywordsOf(args);
 
         for (const key of Object.keys(keywords)) if (key !== 'get' && key !== 'set') $B.RAISE(_b_.TypeError, `use_model() got an unexpected keyword argument '${key}'`);
-        return Vue.useModel(props, camel(name), Object.fromEntries(Object.entries(keywords).map(([key, fn]) => [key, (value) => call(fn, value)])));
+        return Vue.useModel(props, camel(name), Object.fromEntries(Object.entries(keywords).map(([key, fn]) => [key, (value) => vueValue(call(fn, pyValue(value)))])));
     },
-    mark_raw: (value) => (value !== null && typeof value === 'object' ? Vue.markRaw(value) : value),
+    // None no object Vue marks, undefined to it.
+    mark_raw: (value) => (value !== null && value !== NONE && typeof value === 'object' ? Vue.markRaw(value) : value),
     // Vue's own, for what is not a list or a dict of Python's, which `vue.py`
-    // views itself.
+    // views itself: None as undefined, which Vue warns it cannot make
+    // reactive.
     _is_raw: skipped,
-    _reactive: (value) => Vue.reactive(value),
-    _readonly: (value) => Vue.readonly(value),
-    _shallow_reactive: (value) => Vue.shallowReactive(value),
-    _shallow_readonly: (value) => Vue.shallowReadonly(value),
+    _reactive: (value) => Vue.reactive(vueValue(value)),
+    _readonly: (value) => Vue.readonly(vueValue(value)),
+    _shallow_reactive: (value) => Vue.shallowReactive(vueValue(value)),
+    _shallow_readonly: (value) => Vue.shallowReadonly(vueValue(value)),
     _is_reactive: (value) => Vue.isReactive(value),
     _is_readonly: (value) => Vue.isReadonly(value),
     _is_proxy: (value) => Vue.isProxy(value),
@@ -511,10 +527,6 @@ function each(value) {
 // A value as the page's attributes take it: a string, a number, a boolean as
 // it is, with nothing of Python's to read.
 const plain = (value) => (value === NONE ? undefined : plainData(typeof value === 'object' ? shown(value) : value));
-
-// What Vue is handed of a Python value: None as undefined, as at every door,
-// a prop's default taken, an attribute or a listener of no name left out.
-const vueValue = (value) => (value === NONE ? undefined : value);
 
 // A prop of Vue's that is a listener, `onDone`, as Vue tells one, and what it
 // is handed of Python's: a handler, or a list of them, each called with the
@@ -641,7 +653,7 @@ const givenProps = (props) =>
 export const propDefault = (fn, props) => {
     const value = call(fn);
 
-    return isPyCallable(value) ? given(0, value, givenProps(props)) : value;
+    return vueValue(isPyCallable(value) ? given(0, value, givenProps(props)) : value);
 };
 
 // A function prop's default, the function itself, as Vue takes it.
@@ -672,7 +684,7 @@ const directiveOf = (value) =>
 
 // What `define_expose` hands a parent: its functions callable from JavaScript,
 // its refs as they are, which Vue reads as their values.
-const exposedOf = (value) => Object.fromEntries(pyEntries(value).map(([key, one]) => [key, isPyCallable(one) && !Vue.isRef(one) ? pyExport(one, `${key}() — define_expose`) : one]));
+const exposedOf = (value) => Object.fromEntries(pyEntries(value).map(([key, one]) => [key, isPyCallable(one) && !Vue.isRef(one) ? pyExport(one, `${key}() — define_expose`) : vueValue(one)]));
 
 // A function of the template's, called as Vue renders, what it hands back
 // handed Vue, None as undefined.
@@ -681,11 +693,13 @@ const rendered = (fn) => (...args) => vueValue(call(fn, ...args));
 // A component's setup, as its `<script setup>` calls it: what it hands the
 // template, each of its functions called from JavaScript, a handler cut to the
 // arguments it takes, a ref as it is; its directives and what it exposes, as
-// Vue takes them.
+// Vue takes them. Its `emit`, the arguments it hands a listener None as
+// undefined.
 export const setupOf = (namespace) => (props, emit, models = []) => {
     const out = {};
+    const emitted = (event, ...args) => emit(event, ...args.map(vueValue));
 
-    for (const [key, value] of pyEntries(call(namespace.__setup__, snakeProps(props), emit, models))) {
+    for (const [key, value] of pyEntries(call(namespace.__setup__, snakeProps(props), emitted, models))) {
         out[key] = key.startsWith('_vy_h')
             ? pyHandler(value)
             : key.startsWith('_vy_d_')

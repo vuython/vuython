@@ -427,6 +427,24 @@ const jsItemRaw = {}
 jsItemRaw.label = 'pear'
 const jsItem = ref(jsItemRaw)
 const jsItemSummary = computed(() => jsItem.value.label)
+const firstRaw = {}
+firstRaw.label = 'pear'
+const firstRef = ref(firstRaw)
+const secondRaw = {}
+secondRaw.label = 'fig'
+const secondRef = ref(secondRaw)
+const reassigned = reactive([0])
+const countReassigned = () => {
+  reassigned[0] += 1
+}
+
+watch(firstRef, countReassigned, { flush: 'sync' })
+watch(secondRef, countReassigned, { flush: 'sync' })
+
+function reassign() {
+  firstRef.value = firstRef.value
+  secondRef.value = secondRaw
+}
 
 const lockedRows = readonly(['pear', ['fig']])
 const sliced = lockedRows.slice()
@@ -511,5 +529,7 @@ function storedFlags() {
   <button @click="updateLabel">update label</button>
   <p class="js-item">{{ isReactive(jsItem) ? 'True' : 'False' }}:{{ jsItemSummary }}</p>
   <MutatorJs :item="jsItem" />
+  <p class="reassigned">{{ isReactive(firstRef) ? 'True' : 'False' }} {{ isReactive(secondRef) ? 'True' : 'False' }} {{ reassigned[0] }}</p>
+  <button @click="reassign">reassign</button>
   <p class="sliced">{{ lockedRows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ sliceFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>

@@ -531,6 +531,26 @@ js_item_raw = js.Object.new()
 js_item_raw.label = "pear"
 js_item = ref(js_item_raw)
 js_item_summary = computed(lambda: js_item.value.label)
+first_raw = js.Object.new()
+first_raw.label = "pear"
+first_ref = ref(first_raw)
+second_raw = js.Object.new()
+second_raw.label = "fig"
+second_ref = ref(second_raw)
+reassigned = reactive([0])
+
+
+def count_reassigned(*_):
+    reassigned[0] += 1
+
+
+watch(first_ref, count_reassigned, flush="sync")
+watch(second_ref, count_reassigned, flush="sync")
+
+
+def reassign():
+    first_ref.value = first_ref.value
+    second_ref.value = second_raw
 
 
 slice_flags = [type(sliced) is list, is_readonly(sliced[1]), is_reactive(reactive(["a", ["b"]])[:]), is_reactive(reactive(["a", ["b"]])[:][1])]
@@ -611,5 +631,7 @@ def stored_flags():
   <button @click="update_label">update label</button>
   <p class="js-item">{{ is_reactive(js_item) }}:{{ js_item_summary }}</p>
   <MutatorJs :item="js_item" />
+  <p class="reassigned">{{ is_reactive(first_ref) }} {{ is_reactive(second_ref) }} {{ reassigned[0] }}</p>
+  <button @click="reassign">reassign</button>
   <p class="sliced">{{ locked_rows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ ', '.join(str(one) for one in slice_flags) }}</p>
 </template>

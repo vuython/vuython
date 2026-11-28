@@ -1,0 +1,63 @@
+// None and undefined at each door between Python and Vue, as the engine pairs
+// them: what JavaScript reads of Python's None, undefined; what Python reads of
+// JavaScript's undefined, None.
+import { createApp, h, nextTick, provide, ref, shallowRef } from 'vue';
+import { expect, it, vi } from 'vitest';
+
+import 'vuython/bridge';
+import Doors from './fixtures/Doors.vue';
+import { nones, refs, read_by_python, scopes, unref_of, watched } from './fixtures/doors.py';
+
+it('hands JavaScript None as undefined, the value of a ref, a shallow_ref, a computed and a custom_ref, which Python reads None', () => {
+    expect([...refs].map((one) => one.value)).toEqual([undefined, undefined, undefined, undefined]);
+    expect([...read_by_python()]).toEqual([true, true, true, true]);
+});
+
+it("hands Python JavaScript's undefined as None, through unref", () => {
+    expect(unref_of(shallowRef(undefined))).toBe(true);
+});
+
+it("reads a watcher's options of None as left out, as Vue reads undefined", () => {
+    expect(watched()).toBe("['once', 'once']");
+});
+
+it("reads a scope's flag as Python reads it, None left out: the scopes of a parent stopped with it, unless detached", () => {
+    expect([...scopes()]).toEqual([false, false, false, false, true]);
+});
+
+it('hands Vue None as undefined to make it reactive or mark it raw, which leaves it None', () => {
+    expect([...nones()]).toEqual([true, true, true, true, true, false]);
+});
+
+it('injects with no default as Vue does, warning that nothing provides the key', () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { inject } = globalThis.__BRYTHON__.imported._vue;
+    const app = createApp({
+        setup() {
+            inject('absent');
+            return () => h('p');
+        }
+    });
+
+    app.mount(document.createElement('div'));
+    expect(warned.mock.calls.map((one) => String(one[0])).some((one) => one.includes('injection "absent" not found'))).toBe(true);
+    app.unmount();
+    warned.mockRestore();
+});
+
+it('hands a listener, an injection and what a parent reads None as undefined, and an injection of undefined None', async () => {
+    let heard = 'none';
+    const exposed = ref(null);
+    const root = document.createElement('div');
+    const app = createApp({
+        setup() {
+            provide('given', undefined);
+            return () => h(Doors, { ref: exposed, onDone: (value) => (heard = value) });
+        }
+    });
+
+    app.mount(root);
+    await nextTick();
+    expect([heard, root.textContent, exposed.value.nothing, exposed.value.given_is_none]).toEqual([undefined, 'undefined', undefined, true]);
+    app.unmount();
+});
