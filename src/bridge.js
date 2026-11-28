@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { host as runtime, lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, writeAttr, MARKS, NONE } from 'bryntime';
+import { arityNow, declared, host as runtime, lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, writeAttr, MARKS, NONE } from 'bryntime';
 import { host as brylters, helpers } from 'brylters';
 
 export { withNamespace, pyError, jsCall, pythonModule } from 'bryntime';
@@ -23,6 +23,18 @@ const call = (fn, ...args) => {
 };
 const run = (where) => (fn, ...args) => scheduleAsync(call(fn, ...args), where);
 const isPyCallable = (value) => value !== null && value !== undefined && value !== NONE && _b_.callable(value) === true;
+
+// A call of Python's that Vue hands more than it may take, the props beside
+// what it checks or makes: as much as its signature declares, as Bryntime
+// trims a callback (`declared`), what it hands back Python's. One whose
+// signature Python does not give, a class or a builtin, `list` a default's
+// factory, `str.isalpha` a validator, handed the `least` Vue always handed.
+const given = (least, fn, ...args) => {
+    const found = declared(fn);
+    const arity = found === null ? least : arityNow(found.arity);
+
+    return call(fn, ...args.slice(0, Number.isFinite(arity) || _b_.hasattr(fn, '__code__') ? arity : least));
+};
 
 // What Vue keeps raw: a component's instance, what it exposes, a value
 // `mark_raw()` marked.
@@ -367,6 +379,7 @@ registerModule('_vuython', {
     plain: (value) => (value === NONE ? undefined : plainData(value)),
     truth: (value) => $B.$bool(value),
     each,
+    given,
     handle: (fn, event) => pyHandler(fn)(event),
     // `v-on="listeners"`, a dict of events: Vue's object of their handlers,
     // a list of them, `{"click": [choose, label]}`, each called.
@@ -423,20 +436,31 @@ export function exported(namespace, name) {
     return pyExport(namespace[name], `${name}() — ${namespace.__name__}`);
 }
 
+// The props Vue hands a prop's default and its validator, as Python reads
+// them, `props["first_name"]` of Vue's `firstName`: read once, followed by
+// nothing.
+const givenProps = (props) =>
+    new Proxy(props, {
+        get: (target, key) => target[typeof key === 'string' ? camel(key) : key],
+        has: (target, key) => (typeof key === 'string' ? camel(key) : key) in target
+    });
+
 // A prop's default, Python's, made for each instance as Vue makes one: a
-// function handed for a prop that is not one, Vue's factory, called.
-export const propDefault = (fn) => {
+// function handed for a prop that is not one, Vue's factory, called with the
+// other props, `lambda props: props["name"].upper()`, if it takes them.
+export const propDefault = (fn, props) => {
     const value = call(fn);
 
-    return isPyCallable(value) ? call(value) : value;
+    return isPyCallable(value) ? given(0, value, givenProps(props)) : value;
 };
 
 // A function prop's default, the function itself, as Vue takes it.
 export const propValue = (fn) => call(fn);
 
 // A prop's type and validator, checked by Python, as Vue checks them in a
-// development build.
-export const propCheck = (fn, value) => $B.$bool(call(fn, value));
+// development build: the validator handed the other props too, `lambda value,
+// props: …`.
+export const propCheck = (fn, value, props) => $B.$bool(call(fn, value, givenProps(props)));
 
 // What a model's `get` and `set` make of the value Vue reads and writes.
 export const modelThrough = (fn, value) => call(fn, value);

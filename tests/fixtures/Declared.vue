@@ -3,6 +3,7 @@ from vue import ref
 import Greeting
 import Stepper
 import Panel
+import Labelled
 
 label = ref("Steps")
 n = ref(2)
@@ -24,4 +25,6 @@ def toggle_panel():
   <Panel ref="panel" />
   <button @click="toggle_panel">Toggle</button>
   <p>{{ 'parent sees open' if panel and panel.opened else 'parent sees closed' }}</p>
+  <Labelled />
+  <Labelled name="fig" first-name="bob" other="fig" word="f1g" />
 </template>

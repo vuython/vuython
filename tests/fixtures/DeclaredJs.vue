@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import GreetingJs from './GreetingJs.vue'
 import StepperJs from './StepperJs.vue'
 import PanelJs from './PanelJs.vue'
+import LabelledJs from './LabelledJs.vue'
 
 const label = ref('Steps')
 const n = ref(2)
@@ -24,4 +25,6 @@ function togglePanel() {
   <PanelJs ref="panel" />
   <button @click="togglePanel">Toggle</button>
   <p>{{ panel && panel.opened ? 'parent sees open' : 'parent sees closed' }}</p>
+  <LabelledJs />
+  <LabelledJs name="fig" first-name="bob" other="fig" word="f1g" />
 </template>

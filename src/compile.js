@@ -33,7 +33,7 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 
 // The helpers the template's functions call, imported once.
 const HELPERS = [
-    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, handle as _vy_handle, lens as _vy_lens, listeners as _vy_listeners',
+    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, listeners as _vy_listeners',
     'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
     'from vue import is_ref as _vy_is_ref, _unview as _vy_unview, _loops as _vy_loops'
 ].join('\n');
@@ -338,14 +338,14 @@ function declarationJs(one, key, defs) {
     if (one.required) parts.push('required: true');
     if (one.default !== null) {
         defs.push(`def _vy_default_${key}():`, '    return (', one.default, '    )');
-        parts.push(one.types.length === 1 && one.types[0] === 'callable' ? `default: vuythonPropValue(${made})` : `default: () => vuythonPropDefault(${made})`);
+        parts.push(one.types.length === 1 && one.types[0] === 'callable' ? `default: vuythonPropValue(${made})` : `default: (props) => vuythonPropDefault(${made}, props)`);
     }
     if (one.types.length || one.validator) {
         const classes = one.types.filter((type) => type !== 'callable').map((type) => (type === 'None' ? 'type(None)' : type));
         const tests = [classes.length ? `isinstance(value, (${classes.join(', ')},))` : '', one.types.includes('callable') ? 'callable(value)' : ''].filter(Boolean);
 
-        defs.push(`def _vy_check_${key}(value):`, '    value = _vy_unview(value)', `    return (${tests.join(' or ') || 'True'})${one.validator ? ` and (${one.validator})(value)` : ''}`);
-        parts.push(`validator: (value) => vuythonPropCheck(vuythonNamespace._vy_check_${key}, value)`);
+        defs.push(`def _vy_check_${key}(value, props):`, '    value = _vy_unview(value)', `    return (${tests.join(' or ') || 'True'})${one.validator ? ` and _vy_given(1, (${one.validator}), value, props)` : ''}`);
+        parts.push(`validator: (value, props) => vuythonPropCheck(vuythonNamespace._vy_check_${key}, value, props)`);
     }
     for (const name of ['get', 'set']) {
         if (!one[name]) continue;
