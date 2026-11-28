@@ -1,22 +1,35 @@
 // A ref of a Python value gives back what it subscribed to when the scope it
 // was made in ends, a component's when it unmounts: a store that outlives the
-// component, changed later, wakes nothing of it. And a view of reactive() when
-// the components that read it unmount.
+// component, changed later, wakes nothing of it. And a view of reactive() at
+// the change that finds no reader of Vue's following it, which wakes none of
+// its readers.
 import { createApp, effect, effectScope, nextTick } from 'vue';
 import { MARKS } from 'bryntime';
 import { expect, it } from 'vitest';
 
 import 'vuython/bridge';
+import Clicked from './fixtures/Clicked.vue';
+import Owner from './fixtures/Owner.vue';
 import Stocked from './fixtures/Stocked.vue';
-import { got } from './fixtures/fallbacks.py';
+import Watcher from './fixtures/Watcher.vue';
+import { rewritten } from './fixtures/rewritten.py';
 import { whole_reads } from './fixtures/firsts.py';
+import { got } from './fixtures/fallbacks.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
+const append = (items, value) => $B.$call($B.$getattr(items, 'append'), value);
+
+const mounted = (component) => {
+    const root = document.createElement('div');
+    const app = createApp(component);
+
+    app.mount(root);
+    return { root, app };
+};
 
 it('gives its subscriptions back when its scope ends', () => {
     const items = $B.builtins.list.$factory([1]);
-    const append = (value) => $B.$call($B.$getattr(items, 'append'), value);
     const scope = effectScope();
     const held = scope.run(() => ref(items));
     let runs = 0;
@@ -25,12 +38,59 @@ it('gives its subscriptions back when its scope ends', () => {
         runs += 1;
     });
 
-    append(2);
+    append(items, 2);
     expect(runs).toBe(2);
     scope.stop();
-    append(3);
+    append(items, 3);
     expect(runs).toBe(2);
     reader.effect.stop();
+});
+
+it("gives a view's subscriptions back at the change after the components that read it unmount, once, and a store's still woken for those mounted", async () => {
+    const { store } = $B.imported.stock;
+    const rows = $B.$getitem(store, 'rows');
+    // What a view of the store, and of its rows, follows: its own changes, and
+    // the changes under it.
+    const signed = () => [store, rows].map((one) => `${MARKS.get(one)?.owns.length ?? 0}/${MARKS.get(one)?.bumps.length ?? 0}`);
+
+    const first = mounted(Stocked);
+    const second = mounted(Stocked);
+
+    await nextTick();
+    expect(signed()).toEqual(['1/0', '0/1']);
+    first.app.unmount();
+    await nextTick();
+    expect(signed()).toEqual(['1/0', '0/1']);
+    append(rows, 'fig');
+    await nextTick();
+    expect(second.root.textContent).toBe("['pear', 'fig'] 1");
+    second.app.unmount();
+    for (const n of [1, 2]) {
+        $B.$setitem(store, 'changes', n);
+        append(rows, `fig${n}`);
+    }
+    expect(signed()).toEqual(['0/0', '0/0']);
+
+    const third = mounted(Stocked);
+
+    await nextTick();
+    expect(signed()).toEqual(['1/0', '0/1']);
+    third.app.unmount();
+});
+
+it("wakes none of a view's other readers when one of them unmounts", async () => {
+    const { rows, updates } = $B.imported.shared;
+    const owner = mounted(Owner);
+    const watcher = mounted(Watcher);
+
+    await nextTick();
+    owner.app.unmount();
+    await nextTick();
+    expect([watcher.root.textContent, updates.length]).toEqual(['1 0 0', 0]);
+    append(rows, 'fig');
+    await nextTick();
+    expect([watcher.root.textContent, updates.length]).toEqual(['2 1 1', 1]);
+    watcher.app.unmount();
 });
 
 it("hands back get's default of a key a dict holds not as the caller handed it, as the dict does, and what it holds through the view", () => {
@@ -41,33 +101,18 @@ it("wakes no reader of a list a view is in when the view's repr or an == reads i
     expect([...whole_reads()]).toEqual([1, 1]);
 });
 
-it("gives a view's subscriptions back when the components that read it unmount, and a store's still woken for those mounted", async () => {
-    const { store } = $B.imported.stock;
-    const rows = $B.$getitem(store, 'rows');
-    // What a view of the store, and of its rows, follows: its own changes, and
-    // the changes under it.
-    const signed = () => [store, rows].map((one) => `${MARKS.get(one)?.owns.length ?? 0}/${MARKS.get(one)?.bumps.length ?? 0}`);
-    const mounted = () => {
-        const root = document.createElement('div');
-        const app = createApp(Stocked);
+it('keeps waking an effect that writes what it reads, its own write told it not, as Vue keeps it', () => {
+    expect([...rewritten()]).toEqual([1, 3]);
+});
 
-        app.mount(root);
-        return { root, app };
-    };
+it('holds nothing for long of a view a handler read', async () => {
+    const { basket } = $B.imported.shared;
+    const clicked = mounted(Clicked);
 
-    const first = mounted();
-    const second = mounted();
-
+    clicked.root.querySelector('button').click();
     await nextTick();
-    expect(signed()).toEqual(['1/0', '0/1']);
-    first.app.unmount();
-    await nextTick();
-    expect(signed()).toEqual(['1/0', '0/1']);
-    $B.$call($B.$getattr(rows, 'append'), 'fig');
-    await nextTick();
-    expect(second.root.textContent).toBe("['pear', 'fig'] 1");
-    second.app.unmount();
-    expect(signed()).toEqual(['0/0', '0/0']);
-    mounted().app.unmount();
-    expect(signed()).toEqual(['0/0', '0/0']);
+    expect(clicked.root.textContent).toBe('1');
+    clicked.app.unmount();
+    for (const one of ['kiwi', 'lime']) append(basket, one);
+    expect(MARKS.get(basket)?.owns.length ?? 0).toBe(0);
 });

@@ -116,69 +116,53 @@ function computed(fn) {
     }));
 }
 
-// What Bryntime asks of a host, Svelte's `createSubscriber` in Vue's
-// reactivity (`host.subscriber`): calling what it hands back makes the reader
-// follow what `start` tells, `start` called at the first read; ended by what
-// it handed back when a tick finds that no reader read again since the one
-// before, as Svelte ends it once the last reader is gone. A class's name
-// changed, `Box.label = …`, and Brylters' clock, `{{ from_now(day) }}`, wake
-// their readers so.
-function subscriber(start) {
+// A ref of Vue's that its readers read `value` through, told of what `start`
+// tells, `start` called at the first read; ended by what it handed back at a
+// change that finds no reader of Vue's following the ref any more (its `dep`),
+// as Svelte ends it once the last reader is gone, each reader told first, a
+// computed nobody reads now among them. A view's, which every component that
+// reads it shares: one that unmounts wakes none of the others, a read of a
+// handler's holds nothing for long, and a reader that writes what it reads,
+// whose own change Vue tells it not, follows it still.
+function followed(value, start) {
     let stop = null;
-    let read = false;
     let wake = () => {};
-    const signal = Vue.customRef((follow, trigger) => {
-        wake = trigger;
-        return { get: follow, set() {} };
-    });
     const update = () => {
-        if (!read) {
+        wake();
+        if (signal.dep.subs === undefined) {
             stop?.();
             stop = null;
-            return;
         }
-        read = false;
-        wake();
     };
+    const signal = Vue.customRef((follow, trigger) => {
+        wake = trigger;
+        return {
+            get() {
+                follow();
+                stop ??= start(update) ?? (() => {});
+                return value;
+            },
+            set() {}
+        };
+    });
+
+    return signal;
+}
+
+// What Bryntime asks of a host, Svelte's `createSubscriber` in Vue's
+// reactivity (`host.subscriber`): calling what it hands back makes the reader
+// follow what `start` tells. A class's name changed, `Box.label = …`, and
+// Brylters' clock, `{{ from_now(day) }}`, wake their readers so.
+function subscriber(start) {
+    const signal = followed(undefined, start);
 
     return () => {
-        read = true;
         signal.value;
-        stop ??= start(update) ?? (() => {});
     };
 }
 
 runtime.name = 'vuython';
 runtime.subscriber = subscriber;
-
-// A ref of Vue's that its readers read a container through, told of what
-// `follow` signs it onto, from its first read, for as long as the component
-// that read it lives, as a ref's subscriptions: given back when it unmounts,
-// the other readers of a view they share woken to read it again, and signed
-// again by the first of them. Read outside every component, a store's, kept.
-function followed(value, follow) {
-    let wake = () => {};
-    let off = null;
-
-    const sign = () => {
-        const scope = Vue.getCurrentScope() ?? Vue.getCurrentInstance()?.scope;
-
-        if (scope?.active === false) return;
-        off = follow(() => wake());
-        scope?.run(() =>
-            Vue.onScopeDispose(() => {
-                off();
-                off = null;
-                wake();
-            })
-        );
-    };
-
-    return Vue.customRef((read, trigger) => {
-        wake = trigger;
-        return { get: () => (off ?? sign(), read(), value), set() {} };
-    });
-}
 
 // What a view of `vue.py` reads a container through: told of a change of the
 // container alone, nothing under it, as Svelthon follows a keyed row, so that
