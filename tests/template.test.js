@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { vueOf } from '../src/compile.js';
 import Reserved from './fixtures/Reserved.vue';
 import Shown from './fixtures/Shown.vue';
+import Unset from './fixtures/Unset.vue';
 import Unlooped from './fixtures/Unlooped.vue';
 
 const component = (template) => `<script setup lang="py">\nxs = [1]\n</script>\n\n<template>\n${template}\n</template>\n`;
@@ -97,6 +98,16 @@ describe('a template of Python', () => {
         app.mount(root);
         await nextTick();
         expect(root.textContent).toBe("['pear', ('fig',)] {'label': 'kiwi', 'rows': ['lime']} {'n': 1} ['plum'] ['date', [...]] [1, [...]]");
+        app.unmount();
+    });
+
+    it('hands a v-model None as undefined, an empty field, as Vue shows one', async () => {
+        const root = document.createElement('div');
+        const app = createApp(Unset);
+
+        app.mount(root);
+        await nextTick();
+        expect(root.querySelector('input').value).toBe('');
         app.unmount();
     });
 

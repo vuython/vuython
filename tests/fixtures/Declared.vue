@@ -70,6 +70,11 @@ def choose_bound(label):
 
 
 done_props = {"onDone": choose_spread}
+no_name = None
+nothing = {"name": None}
+no_attribute = None
+no_event = None
+empty_text = ref(None)
 </script>
 
 <template>
@@ -98,4 +103,8 @@ done_props = {"onDone": choose_spread}
   <Done v-bind="done_props" />
   <Done :on-done="choose_bound" />
   <p class="done">{{ spread_done }} {{ bound_done }}</p>
+  <Labelled :name="no_name" />
+  <Labelled v-bind="nothing" />
+  <p class="unnamed" :[no_attribute]="'x'" @[no_event]="count_click">unnamed</p>
+  <input class="empty" v-model="empty_text">
 </template>

@@ -499,6 +499,10 @@ function each(value) {
 // it is, with nothing of Python's to read.
 const plain = (value) => (value === NONE ? undefined : plainData(typeof value === 'object' ? shown(value) : value));
 
+// What Vue is handed of a Python value: None as undefined, as at every door,
+// a prop's default taken, an attribute or a listener of no name left out.
+const vueValue = (value) => (value === NONE ? undefined : value);
+
 // A prop of Vue's that is a listener, `onDone`, as Vue tells one, and what it
 // is handed of Python's: a handler, or a list of them, each called with the
 // arguments it takes; None as undefined.
@@ -539,7 +543,7 @@ registerModule('_vuython', {
     // each render, which Vue compares with the one before, as it copies a
     // reactive object it spreads.
     // A listener among them, `{"onDone": choose}`, as one of `v-on`.
-    spread: (table) => spreading(table, (key, value) => (isOn(key) ? listener(value) : key === 'class' || key === 'style' ? plain(value) : value)),
+    spread: (table) => spreading(table, (key, value) => (isOn(key) ? listener(value) : key === 'class' || key === 'style' ? plain(value) : vueValue(value))),
     // `v-on="listeners"`, a dict of events: Vue's object of their handlers,
     // a list of them, `{"click": [choose, label]}`, each called.
     listeners: (table) => spreading(table, (key, fn) => listener(fn)),
@@ -557,7 +561,7 @@ registerModule('_vuython', {
     // assigns its `.value`, `selected["r"] = value` run by `put`.
     lens: (get, put) => ({
         get value() {
-            return call(get);
+            return vueValue(call(get));
         },
         set value(next) {
             call(put, python(next));
@@ -657,8 +661,9 @@ const directiveOf = (value) =>
 // its refs as they are, which Vue reads as their values.
 const exposedOf = (value) => Object.fromEntries(pyEntries(value).map(([key, one]) => [key, isPyCallable(one) && !Vue.isRef(one) ? pyExport(one, `${key}() — define_expose`) : one]));
 
-// A function of the template's, called as Vue renders.
-const rendered = (fn) => (...args) => call(fn, ...args);
+// A function of the template's, called as Vue renders, what it hands back
+// handed Vue, None as undefined.
+const rendered = (fn) => (...args) => vueValue(call(fn, ...args));
 
 // A component's setup, as its `<script setup>` calls it: what it hands the
 // template, each of its functions called from JavaScript, a handler cut to the

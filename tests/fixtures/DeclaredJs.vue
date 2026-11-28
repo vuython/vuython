@@ -65,6 +65,11 @@ function chooseBound(label) {
 }
 
 const doneProps = { onDone: chooseSpread }
+const noName = undefined
+const nothing = { name: undefined }
+const noAttribute = undefined
+const noEvent = undefined
+const emptyText = ref(undefined)
 </script>
 
 <template>
@@ -93,4 +98,8 @@ const doneProps = { onDone: chooseSpread }
   <DoneJs v-bind="doneProps" />
   <DoneJs :on-done="chooseBound" />
   <p class="done">{{ spreadDone }} {{ boundDone }}</p>
+  <LabelledJs :name="noName" />
+  <LabelledJs v-bind="nothing" />
+  <p class="unnamed" :[noAttribute]="'x'" @[noEvent]="countClick">unnamed</p>
+  <input class="empty" v-model="emptyText">
 </template>
