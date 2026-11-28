@@ -17,6 +17,7 @@ import Watcher from './fixtures/Watcher.vue';
 import { rewritten } from './fixtures/rewritten.py';
 import { whole_reads } from './fixtures/firsts.py';
 import { got, popped } from './fixtures/fallbacks.py';
+import { iterated } from './fixtures/keyed.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -125,6 +126,9 @@ it("hands back pop's default of a key a dict holds not as the caller handed it, 
     expect([...popped()]).toEqual([true, true]);
 });
 
+it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {
+    expect([...iterated()]).toEqual([true, 'apple', true, true, 'apple', true]);
+});
 
 it("wakes no reader of a list a view is in when the view's repr or an == reads it for the first time, a read changing nothing", () => {
     expect([...whole_reads()]).toEqual([1, 1]);

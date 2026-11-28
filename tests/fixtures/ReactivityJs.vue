@@ -1,5 +1,5 @@
 <script setup>
-import { ref, shallowRef, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRef, toRefs } from 'vue'
+import { ref, shallowRef, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isRef, isReactive, isReadonly, isProxy, toRef, toRefs } from 'vue'
 import TitledJs from './TitledJs.vue'
 
 const state = reactive({ count: 0, items: [1, 2] })
@@ -312,6 +312,23 @@ const layerFlags = [
 function layerChange() {
   layered.child.label = 'apple'
 }
+
+const original = ref('pear')
+const row = reactive({ label: original })
+const loose = ref('fig')
+const flat = shallowReactive({ label: loose })
+const looseLabel = toRef(flat, 'label')
+const listedRef = ref('plum')
+const listedLabel = toRef(reactive([listedRef]), 0)
+const always = computed(() => 'kept')
+const fixed = reactive({ label: always })
+
+function writeThrough() {
+  row.label = 'apple'
+  looseLabel.value = 'kiwi'
+  listedLabel.value = 'date'
+  fixed.label = 'lost'
+}
 </script>
 
 <template>
@@ -360,4 +377,6 @@ function layerChange() {
   <p class="computed-flags">{{ computedFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
   <p class="layers">{{ layeredLabel }} {{ layerFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
   <button @click="layerChange">layer change</button>
+  <p class="through">{{ row.label }} {{ original }} {{ looseLabel }} {{ loose }} {{ listedLabel }} {{ listedRef }} {{ fixed.label }} {{ isRef(flat.label) ? 'True' : 'False' }}</p>
+  <button @click="writeThrough">write through</button>
 </template>

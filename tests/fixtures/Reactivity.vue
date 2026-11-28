@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, shallow_ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_ref, to_refs
+from vue import ref, shallow_ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_ref, is_reactive, is_readonly, is_proxy, to_ref, to_refs
 import Titled
 
 state = reactive({"count": 0, "items": [1, 2]})
@@ -387,6 +387,24 @@ layer_flags = [
 
 def layer_change():
     layered["child"]["label"] = "apple"
+
+
+original = ref("pear")
+row = reactive({"label": original})
+loose = ref("fig")
+flat = shallow_reactive({"label": loose})
+loose_label = to_ref(flat, "label")
+listed_ref = ref("plum")
+listed_label = to_ref(reactive([listed_ref]), 0)
+always = computed(lambda: "kept")
+fixed = reactive({"label": always})
+
+
+def write_through():
+    row["label"] = "apple"
+    loose_label.value = "kiwi"
+    listed_label.value = "date"
+    fixed["label"] = "lost"
 </script>
 
 <template>
@@ -435,4 +453,6 @@ def layer_change():
   <p class="computed-flags">{{ ', '.join(str(one) for one in computed_flags) }}</p>
   <p class="layers">{{ layered_label }} {{ ', '.join(str(one) for one in layer_flags) }}</p>
   <button @click="layer_change">layer change</button>
+  <p class="through">{{ row["label"] }} {{ original }} {{ loose_label }} {{ loose }} {{ listed_label }} {{ listed_ref }} {{ fixed["label"] }} {{ is_ref(flat["label"]) }}</p>
+  <button @click="write_through">write through</button>
 </template>

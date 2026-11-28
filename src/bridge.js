@@ -357,6 +357,18 @@ const api = {
     _is_proxy: (value) => Vue.isProxy(value),
     _to_raw: (value) => Vue.toRaw(value),
     _to_refs: (value) => Vue.toRefs(value),
+    // A value written into a container; over a ref a dict holds, if it is no
+    // ref, not written, the ref handed back to be written through, as Vue's
+    // reactive object writes it. None once written.
+    _put(target, key, value) {
+        if ($B.is_dict(target) && !Vue.isRef(value) && _b_.dict.$contains(target, key)) {
+            const held = _b_.dict.$getitem(target, key);
+
+            if (Vue.isRef(held)) return held;
+        }
+        $B.$setitem(target, key, value);
+        return NONE;
+    },
     // Vue's warning of a write it ignores, in a development build, as its own.
     _warn(message) {
         if (process.env.NODE_ENV !== 'production') console.warn(`[Vue warn] ${message}`);

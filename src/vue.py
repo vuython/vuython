@@ -58,6 +58,7 @@ from _vue import (
     _to_refs,
     _warn,
     _watched,
+    _put,
 )
 
 __all__ = [
@@ -118,7 +119,9 @@ class _Reactive:
     what reads it reads again when it changes; its writes and its methods its
     own, the changes the ref is told of. Followed alone, nothing under it: a
     list or a dict read out of it is read through a view of its own, so that
-    a change of one wakes the readers of that one."""
+    a change of one wakes the readers of that one. A ref a dict holds read as
+    its value and written through, as Vue's reactive object does, not a
+    list's item, as Vue's array."""
 
     def __init__(self, target):
         object.__setattr__(self, "_target", target)
@@ -139,7 +142,7 @@ class _Reactive:
         return self._wholly.value
 
     def _held(self, value):
-        return _view(value)
+        return _view(value.value if is_ref(value) and isinstance(self._target, dict) else value)
 
     def __getattr__(self, name):
         found = getattr(self._target, name)
@@ -149,12 +152,21 @@ class _Reactive:
         return self._held(self._read()[key])
 
     def __setitem__(self, key, value):
-        self._target[key] = value
+        held = _put(self._target, key, value)
+        if held is None:
+            return
+        if is_readonly(held):
+            _refused("Set", key)
+        else:
+            held.value = value
 
     def __delitem__(self, key):
         del self._target[key]
 
+    # A dict's keys as it holds them, as `keys()` hands them, a ref among them.
     def __iter__(self):
+        if isinstance(self._target, dict):
+            return iter(self._read())
         return iter([self._held(one) for one in self._read()])
 
     def __len__(self):
@@ -234,6 +246,9 @@ class _Shallow(_Reactive):
     def _held(self, value):
         return value
 
+    def __setitem__(self, key, value):
+        self._target[key] = value
+
 
 # The methods that change a list or a dict, which read nothing of the view, as
 # Vue's own read nothing, and which a readonly() view ignores, as Vue's
@@ -259,10 +274,10 @@ class _Readonly(_Reactive):
         object.__setattr__(self, "_inner", inner)
 
     def _through(self, value):
-        return _view(value) if self._inner is _Reactive else value
+        return _Reactive._held(self, value) if self._inner is _Reactive else value
 
     def _held(self, value):
-        return _readonly_view(self._through(value))
+        return _readonly_view(self._through(value.value if is_ref(value) and isinstance(self._target, dict) else value))
 
     def __getattr__(self, name):
         if name in _WRITES:
@@ -420,21 +435,32 @@ def to_raw(value):
 def to_ref(value, *args):
     """Vue's toRef(); of a key of a view, a ref that reads and writes it there,
     None for a key the container has not yet, its default for None, as Vue's
-    for undefined."""
+    for undefined. A ref the key holds read as its value and written through,
+    by the view, or, of a shallow view or a list's item, by the ref itself."""
     if not isinstance(value, _Reactive) or not args:
         return _to_ref(value, *args)
 
     key, *default = args
+    shallow = isinstance(value, (_Shallow, _ShallowReadonly)) or not isinstance(value._target, dict)
 
     def read():
         try:
             held = value[key]
         except (KeyError, IndexError):
             held = None
+        if shallow:
+            held = unref(held)
         return default[0] if held is None and default else held
 
     def write(new):
-        value[key] = new
+        try:
+            nested = value[key] if shallow and is_ref(value._target[key]) else None
+        except (KeyError, IndexError):
+            nested = None
+        if is_ref(nested):
+            nested.value = new
+        else:
+            value[key] = new
 
     return custom_ref(lambda track, trigger: {"get": read, "set": write})
 
@@ -489,10 +515,10 @@ def _unview(value):
 
 def _shown(value):
     """What the page is handed of a value, an attribute's, a class's or a
-    style's: a view, the container it follows, read all of, as Vue reads
+    style's: a view read through, what it holds as it hands it, as Vue reads
     through a reactive object it shows; within a list or a dict, each so."""
     if isinstance(value, _Reactive):
-        return value._whole()
+        value = value.copy()
     if isinstance(value, (list, tuple)):
         return [_shown(one) for one in value]
     if isinstance(value, dict):
