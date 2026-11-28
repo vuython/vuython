@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRefs } from 'vue'
+import { ref, computed, watch, watchEffect, reactive, readonly, shallowReactive, shallowReadonly, toRaw, markRaw, isReactive, isReadonly, isProxy, toRef, toRefs } from 'vue'
 import TitledJs from './TitledJs.vue'
 
 const state = reactive({ count: 0, items: [1, 2] })
@@ -105,6 +105,14 @@ function writeFrozen() {
   frozen.count = 99
   frozen.items.push(0)
 }
+
+const blank = reactive({ given: undefined })
+const label = toRef(blank, 'label')
+const given = toRef(blank, 'given', 'fallback')
+
+function pickLabel() {
+  label.value = 'picked'
+}
 </script>
 
 <template>
@@ -129,4 +137,6 @@ function writeFrozen() {
   <p class="watched">{{ noticed }} {{ paired }} {{ alone }}</p>
   <button @click="modelCount">model count</button>
   <button @click="modelDeep">model deep</button>
+  <p class="to-ref">{{ label }} {{ given }} {{ blank.label }}</p>
+  <button @click="pickLabel">pick label</button>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_refs
+from vue import ref, computed, watch, watch_effect, reactive, readonly, shallow_reactive, shallow_readonly, to_raw, mark_raw, is_reactive, is_readonly, is_proxy, to_ref, to_refs
 import Titled
 
 state = reactive({"count": 0, "items": [1, 2]})
@@ -118,6 +118,15 @@ def via_ref():
 def write_frozen():
     frozen["count"] = 99
     frozen["items"].append(0)
+
+
+blank = reactive({"given": None})
+label = to_ref(blank, "label")
+given = to_ref(blank, "given", "fallback")
+
+
+def pick_label():
+    label.value = "picked"
 </script>
 
 <template>
@@ -142,4 +151,6 @@ def write_frozen():
   <p class="watched">{{ noticed }} {{ paired }} {{ alone }}</p>
   <button @click="model_count">model count</button>
   <button @click="model_deep">model deep</button>
+  <p class="to-ref">{{ label }} {{ given }} {{ blank.get("label") }}</p>
+  <button @click="pick_label">pick label</button>
 </template>

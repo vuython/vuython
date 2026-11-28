@@ -327,7 +327,8 @@ def to_raw(value):
 
 def to_ref(value, *args):
     """Vue's toRef(); of a key of a view, a ref that reads and writes it there,
-    its default handed for a key the container has not."""
+    None for a key the container has not yet, its default for None, as Vue's
+    for undefined."""
     if not isinstance(value, _Reactive) or not args:
         return _to_ref(value, *args)
 
@@ -335,11 +336,10 @@ def to_ref(value, *args):
 
     def read():
         try:
-            return value[key]
+            held = value[key]
         except (KeyError, IndexError):
-            if default:
-                return default[0]
-            raise
+            held = None
+        return default[0] if held is None and default else held
 
     def write(new):
         value[key] = new
