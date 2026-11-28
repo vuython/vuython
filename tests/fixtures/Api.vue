@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, use_id, use_template_ref, to_value, custom_ref, watch, on_watcher_cleanup, inject
+from vue import ref, reactive, use_id, use_template_ref, to_value, custom_ref, watch, on_watcher_cleanup, inject
 
 field_id = use_id()
 box = use_template_ref("box")
@@ -52,6 +52,14 @@ def both():
 
 
 first, second = both()
+
+
+def index_ref():
+    return ref(0)
+
+
+index = index_ref()
+rows = reactive(["pear", "fig"])
 made = inject("missing", lambda: "pear", True)
 named = inject("missing", default_value=lambda: "fig", treat_default_as_factory=True)
 </script>
@@ -68,4 +76,7 @@ named = inject("missing", default_value=lambda: "fig", treat_default_as_factory=
   <button @click="first, second = second, first">Swap</button>
   <button @click="first, [second] = 'fig', ['kiwi']">Nested</button>
   <button @click="first = second = 'lime'">Chained</button>
+  <p class="rows">{{ index }}:{{ rows[0] }}/{{ rows[1] }}</p>
+  <button @click="index, rows[index] = 1, 'apple'">Index</button>
+  <button @click="index = 0; rows[index] = 'kiwi'">Again</button>
 </template>

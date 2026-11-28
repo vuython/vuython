@@ -1,5 +1,5 @@
 <script setup>
-import { ref, useId, useTemplateRef, toValue, customRef, watch, onWatcherCleanup, inject } from 'vue'
+import { ref, reactive, useId, useTemplateRef, toValue, customRef, watch, onWatcherCleanup, inject } from 'vue'
 
 const fieldId = useId()
 const box = useTemplateRef('box')
@@ -43,6 +43,13 @@ function both() {
 }
 
 const [first, second] = both()
+
+function indexRef() {
+  return ref(0)
+}
+
+const index = indexRef()
+const rows = reactive(['pear', 'fig'])
 const made = inject('missing', () => 'pear', true)
 const named = inject('missing', () => 'fig', true)
 </script>
@@ -59,4 +66,7 @@ const named = inject('missing', () => 'fig', true)
   <button @click="[first, second] = [second, first]">Swap</button>
   <button @click="[first, [second]] = ['fig', ['kiwi']]">Nested</button>
   <button @click="first = second = 'lime'">Chained</button>
+  <p class="rows">{{ index }}:{{ rows[0] }}/{{ rows[1] }}</p>
+  <button @click="[index, rows[index]] = [1, 'apple']">Index</button>
+  <button @click="index = 0; rows[index] = 'kiwi'">Again</button>
 </template>

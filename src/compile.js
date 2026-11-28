@@ -492,12 +492,29 @@ function templateFunctions(template, script, source) {
     // through `.value` when it holds one, as Vue writes a name it cannot tell.
     // One of several targets or of a group, `first, second = second, first`,
     // `a = b = 0`: the value unpacked into names of the handler's own, then
-    // each written so, in its turn.
+    // each target written so, in its turn, as Python writes them, left to
+    // right: `index, rows[index] = 1, "apple"` at the index the first gave.
     const maybeRefs = (def, names, line) => {
         const tree = pythonTree(def, source, line, false);
         const { begin, end } = places(def);
         const fixes = [];
         let made = 0;
+
+        const holds = (target) => {
+            let found = false;
+
+            walk(target, (one) => (found ||= is(one, 'Name') && is(one.ctx, 'Store') && names.has(one.id)));
+            return found;
+        };
+        const written = (target, from) => {
+            if (is(target, 'Name') && names.has(target.id)) return [`if _vy_is_ref(${target.id}): ${target.id}.value = ${from}`, `else: ${target.id} = ${from}`];
+            if (!is(target, 'Tuple', 'List') || !holds(target)) return [`${def.slice(begin(target), end(target))} = ${from}`];
+
+            const owns = target.elts.map(() => `_vy_w${made++}`);
+            const unpacked = target.elts.map((one, at) => (is(one, 'Starred') ? `*${owns[at]}` : owns[at]));
+
+            return [`[${unpacked.join(', ')}] = ${from}`, ...target.elts.flatMap((one, at) => written(is(one, 'Starred') ? one.value : one, owns[at]))];
+        };
 
         walk(tree.body[0].body, (node) => {
             const pad = ' '.repeat(node.col_offset);
@@ -511,19 +528,12 @@ function templateFunctions(template, script, source) {
                 fixes.push({ from: begin(node), to: end(node), text: `if _vy_is_ref(${target.id}): ${target.id}.value${write}\n${pad}else: ${target.id}${write}` });
                 return;
             }
-            if (!is(node, 'Assign')) return;
+            if (!is(node, 'Assign') || !node.targets.some(holds)) return;
 
-            const held = [];
-            let writes = '';
+            const value = `_vy_w${made++}`;
+            const lines = [value + def.slice(end(node.targets.at(-1)), end(node)), ...node.targets.flatMap((one) => written(one, value))];
 
-            for (const one of node.targets) walk(one, (name) => is(name, 'Name') && names.has(name.id) && held.push(name));
-            for (const name of held) {
-                const own = `_vy_w${made++}`;
-
-                fixes.push({ from: begin(name), to: end(name), text: own });
-                writes += `\n${pad}if _vy_is_ref(${name.id}): ${name.id}.value = ${own}\n${pad}else: ${name.id} = ${own}`;
-            }
-            if (writes) fixes.push({ from: end(node), to: end(node), text: writes });
+            fixes.push({ from: begin(node), to: end(node), text: lines.join(`\n${pad}`) });
         });
         return edited(def, fixes);
     };
