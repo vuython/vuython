@@ -3,6 +3,7 @@ import { createApp, nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 
 import { vueOf } from '../src/compile.js';
+import Reserved from './fixtures/Reserved.vue';
 import Unlooped from './fixtures/Unlooped.vue';
 
 const component = (template) => `<script setup lang="py">\nxs = [1]\n</script>\n\n<template>\n${template}\n</template>\n`;
@@ -73,6 +74,16 @@ describe('a template of Python', () => {
         app.unmount();
 
         expect(errors.join('\n')).toMatch(message);
+    });
+
+    it("takes a name of Python's that JavaScript keeps for itself, a component's or an element's ref", async () => {
+        const root = document.createElement('div');
+        const app = createApp(Reserved);
+
+        app.mount(root);
+        await nextTick();
+        expect(root.innerHTML).toBe('<p>closed</p><p>P</p>');
+        app.unmount();
     });
 
     it("follows the script's language, with none of its own", () => {

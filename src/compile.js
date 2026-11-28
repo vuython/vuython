@@ -61,6 +61,11 @@ const OWN_DIRECTIVES = new Set(['on', 'bind', 'model', 'if', 'else-if', 'else', 
 const camel = (name) => name.replace(/[_-]([a-z])/g, (_, letter) => letter.toUpperCase());
 const exportable = (name) => /^[A-Za-z_$][\w$]*$/.test(name) && !JS_RESERVED.has(name);
 
+// The JavaScript binding of a name of the script's: its own, or, for a word
+// JavaScript keeps, `import Panel as default`, `new = ref(None)`, one of
+// Vuython's.
+const bindingOf = (name, kind) => (JS_RESERVED.has(name) ? `vuython${kind}_${name}` : name);
+
 // Vue's template nodes and props, by number.
 const ELEMENT = 1;
 const INTERPOLATION = 5;
@@ -517,7 +522,10 @@ function templateFunctions(template, script, source) {
             // in the JavaScript beside it. A ref of `use_template_ref`'s finds
             // its element by its key.
             if (prop.type === ATTRIBUTE && prop.name === 'ref' && prop.value && script.bindings.has(prop.value.content) && !script.templateRefs.has(prop.value.content)) {
+                const binding = bindingOf(prop.value.content, 'Ref');
+
                 used.add(prop.value.content);
+                if (binding !== prop.value.content) edits.push({ from: prop.value.loc.start.offset - start, to: prop.value.loc.end.offset - start, text: `"${binding}"` });
                 continue;
             }
             // `v-focus`, the script's `v_focus`, which Vue's own `<script
@@ -794,17 +802,17 @@ export function vueOf(text, source) {
         `import { setupOf as vuythonSetupOf, propDefault as vuythonPropDefault, propValue as vuythonPropValue, propCheck as vuythonPropCheck, modelThrough as vuythonModelThrough } from 'vuython/bridge';`,
         `import { getCurrentInstance } from 'vue';`,
         `import vuythonNamespace from ${JSON.stringify(`virtual:vuython-setup:${source}`)};`,
-        ...script.components.map((one) => `import ${one.local} from ${JSON.stringify(one.from)};`),
+        ...script.components.map((one) => `import ${bindingOf(one.local, 'Component')} from ${JSON.stringify(one.from)};`),
         // A component the script imports, a name of its Python too, which an
         // expression reads: `:is="Panel"`, `shown = Panel`.
-        ...script.components.map((one) => `vuythonNamespace.${one.local} = ${one.local};`),
+        ...script.components.map((one) => `vuythonNamespace.${one.local} = ${bindingOf(one.local, 'Component')};`),
         `const vuythonProps = ${propsJs};`,
         // The emit of the events it declares, or of its instance, which `$emit`
         // reads in Vue's own template.
         `const vuythonEmit = ${macros.emits ? `defineEmits(${JSON.stringify(macros.emits)})` : 'getCurrentInstance().emit'};`,
         ...models,
         `const vuython = vuythonSetupOf(vuythonNamespace)(vuythonProps, vuythonEmit, [${macros.models.map((_, n) => `vuythonModel${n}`).join(', ')}]);`,
-        ...[...template.used].map((one) => `const ${one} = vuython.${one};`),
+        ...[...template.used].map((one) => `const ${bindingOf(one, 'Ref')} = vuython.${one};`),
         ...[...template.directives].map((one) => `const ${camel(one)} = vuython._vy_d_${one.slice(2)};`),
         ...(macros.exposed ? ['defineExpose(vuython._vy_exposed);'] : [])
     ].join('\n');
