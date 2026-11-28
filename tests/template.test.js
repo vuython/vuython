@@ -27,7 +27,8 @@ describe('a template of Python', () => {
         ['<p>{{- xs[0] }}</p>', '`{{-` and `-}}` trim spaces in Jinja'],
         ['\n\n<p>{{ xs + }}</p>', /^vuython — SyntaxError: .+ \(Shelf\.vue:8\)$/],
         ['\n<button @click="xs.append(">add</button>', /^vuython — SyntaxError: .+ \(Shelf\.vue:7\)$/],
-        ['<input v-model="xs[">', /^vuython — SyntaxError: .+ \(Shelf\.vue:6\)$/]
+        ['<input v-model="xs[">', /^vuython — SyntaxError: .+ \(Shelf\.vue:6\)$/],
+        ['{% for x in xs %}\n<input v-model="x">{% endfor %}', 'vuython — v-model cannot be used on {% for %} or v-slot scope variables because they are not writable (Shelf.vue:7)']
     ])('refuses %s', (template, message) => {
         expect(() => vueOf(component(template), 'Shelf.vue')).toThrow(message);
     });

@@ -631,6 +631,13 @@ function templateFunctions(template, script, source) {
             } else if (prop.name === 'on') {
                 edits.push({ ...at, text: make({ kind: 'handler', code, scope: inner, line }) });
             } else if (prop.name === 'model') {
+                // `v-model="row"` of a loop's or a slot's own name, which no
+                // write reaches, refused as Vue refuses it.
+                const [one] = pythonTree(code.trim(), source, line).body;
+
+                if (is(one.value, 'Name') && inner.includes(one.value.id)) {
+                    throw new Error(`vuython — v-model cannot be used on {% for %} or v-slot scope variables because they are not writable (${source}:${line})`);
+                }
                 edits.push({ ...at, text: make({ kind: 'model', code, scope: inner, line }) });
             } else if (prop.name === 'bind') {
                 // An element's attribute as the page takes it; a component's
