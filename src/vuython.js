@@ -107,16 +107,22 @@ export function vuython(options = {}) {
             return { code: made.vue, map: null };
         },
 
-        // A `.vue` saved: its setup, a module of its own, made again with it.
-        handleHotUpdate({ file, server, modules }) {
-            if (!file.endsWith('.vue')) return;
-            setups.delete(file);
+        // A `.vue` saved: its setup, a module of its own, made again with it,
+        // at the time of the update, which the `.vue` imports it again at;
+        // after Vue's plugin, which hands on the modules of the `.vue` alone.
+        hotUpdate: {
+            order: 'post',
+            handler({ file, modules, timestamp }) {
+                if (!file.endsWith('.vue')) return;
+                setups.delete(file);
 
-            const setup = server.moduleGraph.getModuleById(`\0${SETUP}${file}`);
+                const graph = this.environment.moduleGraph;
+                const setup = graph.getModuleById(`\0${SETUP}${file}`);
 
-            if (!setup) return;
-            server.moduleGraph.invalidateModule(setup);
-            return [...modules, setup];
+                if (!setup) return;
+                graph.invalidateModule(setup, new Set(), timestamp, true);
+                return [...new Set([...modules, setup])];
+            }
         }
     };
 }

@@ -5,6 +5,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vue from '@vitejs/plugin-vue';
+import { createServer } from 'vite';
 import { expect, it } from 'vitest';
 
 import vuython from '../src/vuython.js';
@@ -19,26 +22,41 @@ it("leaves Vue's request of a part of a .vue to Vue", () => {
 
 const component = (label) => `<script setup lang="py">\nlabel = "${label}"\n</script>\n\n<template><p>{{ label }}</p></template>\n`;
 
-it('makes the setup of a saved .vue again', () => {
+// Vite's own server, Vue's plugin after Vuython's: the `.vue` the browser
+// imports again imports its setup again too, at a new time, made from what the
+// file now says.
+it('hands the browser the setup of a saved .vue, made again', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'vuython-'));
     const file = join(folder, 'App.vue');
-    const id = `\0virtual:vuython-setup:${file}`;
-    const plugin = vuython();
-    const setup = { id };
-    const invalidated = [];
-    const server = { moduleGraph: { getModuleById: (one) => (one === id ? setup : undefined), invalidateModule: (one) => invalidated.push(one) } };
-    const loaded = () => plugin.load.call({ addWatchFile() {} }, id).code;
 
     writeFileSync(file, component('first'));
-    expect(plugin.transform(component('first'), file)).toBeTruthy();
-    expect(loaded()).toContain('first');
 
-    writeFileSync(file, component('second'));
-    expect(plugin.handleHotUpdate({ file, server, modules: ['App.vue'] })).toEqual(['App.vue', setup]);
-    expect(invalidated).toEqual([setup]);
-    expect(loaded()).toContain('second');
-    rmSync(folder, { recursive: true });
-});
+    // Vuython's and Vue's own, which the project in /tmp has not.
+    const alias = { 'vuython/bridge': fileURLToPath(new URL('../src/bridge.js', import.meta.url)), vue: fileURLToPath(import.meta.resolve('vue')) };
+    const server = await createServer({ root: folder, configFile: false, logLevel: 'silent', plugins: [vuython(), vue()], resolve: { alias }, server: { middlewareMode: true, ws: false } });
+    const setup = async () => {
+        const [, url] = (await server.transformRequest('/App.vue')).code.match(/import vuythonNamespace from "([^"]+)"/);
+
+        return { url, code: (await server.transformRequest(url.replace(/^\/@id\/__x00__/, '\0').replace(/\?.*$/, ''))).code };
+    };
+
+    try {
+        expect((await setup()).code).toContain('first');
+        writeFileSync(file, component('second'));
+
+        let made = await setup();
+
+        for (let tries = 0; tries < 50 && !/[?&]t=\d/.test(made.url); tries++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            made = await setup();
+        }
+        expect(made.url).toMatch(/[?&]t=\d/);
+        expect(made.code).toContain('second');
+    } finally {
+        await server.close();
+        rmSync(folder, { recursive: true });
+    }
+}, 20_000);
 
 // A module's Python name is its file name, as in Svelthon: two files of one
 // name refused, the first one gone a rename; a directory no package.
