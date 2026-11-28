@@ -60,7 +60,7 @@ from _vue import (
     _warn,
     _watched,
     _put,
-    _deep_view,
+    _viewed,
     _raw,
 )
 
@@ -142,8 +142,7 @@ class _Reactive:
         # Followed by its own reads: what a ref, a computed or a prop holds of
         # it, and a deep watcher of Vue's, goes no further, as Vue's proxy.
         mark_raw(self)
-        if type(self) is _Reactive:
-            _deep_view(self, target)
+        _viewed(self, target, type(self) is _Reactive)
 
     def _read(self):
         return self._follows.value
@@ -581,17 +580,36 @@ def _unview(value):
     return value._target if isinstance(value, _Reactive) else value
 
 
-def _shown(value):
+def _shown(value, unref=False, made=None):
     """What the page is handed of a value, an attribute's, a class's or a
     style's: a view read through, what it holds as it hands it, as Vue reads
-    through a reactive object it shows; within a list or a dict, each so."""
+    through a reactive object it shows; within a list, a tuple or a dict, each
+    so, once, a container that holds itself too. And, `unref`, what `{{ }}`
+    shows of one: a ref, what it holds, as Vue shows each ref a value holds; a
+    view, the container it follows, read all of, as its repr reads it."""
+    if unref and is_ref(value):
+        return _shown(value.value, unref, made)
+    held = value
     if isinstance(value, _Reactive):
-        value = value.copy()
-    if isinstance(value, (list, tuple)):
-        return [_shown(one) for one in value]
-    if isinstance(value, dict):
-        return {key: _shown(one) for key, one in value.items()}
-    return value
+        value = value._whole() if unref else value.copy()
+    kind = type(value)
+    if kind is not list and kind is not tuple and kind is not dict:
+        return value
+    if made is None:
+        made = {}
+    elif id(held) in made:
+        return made[id(held)]
+    out = {} if kind is dict else []
+    made[id(held)] = made[id(value)] = out
+    if kind is dict:
+        for key, one in value.items():
+            out[key] = _shown(one, unref, made)
+        return out
+    for one in value:
+        out.append(_shown(one, unref, made))
+    if kind is tuple:
+        out = made[id(held)] = made[id(value)] = tuple(out)
+    return out
 
 
 _shows(_shown)

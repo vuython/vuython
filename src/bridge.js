@@ -243,13 +243,15 @@ const source = (value) => {
     return reads === undefined ? () => call(value) : () => (call(reads), (changes += 1));
 };
 
-// The views of reactive() `vue.py` makes, each with the container it follows.
-const DEEP = new WeakMap();
+// The views `vue.py` makes, each with the container it follows; those of
+// reactive() apart.
+const VIEWS = new WeakMap();
+const DEEP = new WeakSet();
 
 // What a view of reactive() stores of a value written in it, as Vue's reactive
 // object stores one: a view of reactive() and a reactive object of Vue's, the
 // object it follows; a shallow or a read-only one as it is.
-const raw = (value) => DEEP.get(value) ?? (Vue.isShallow(value) || Vue.isReadonly(value) ? value : Vue.toRaw(value));
+const raw = (value) => (DEEP.has(value) ? VIEWS.get(value) : Vue.isShallow(value) || Vue.isReadonly(value) ? value : Vue.toRaw(value));
 
 // A hook of Vue's that runs a Python function, with nothing, as Vue runs it.
 const hook = (register, name) => (fn) => register(() => run(`${name}()`)(fn));
@@ -368,8 +370,9 @@ const api = {
     _is_proxy: (value) => Vue.isProxy(value),
     _to_raw: (value) => Vue.toRaw(value),
     _to_refs: (value) => Vue.toRefs(value),
-    _deep_view(view, target) {
-        DEEP.set(view, target);
+    _viewed(view, target, deep) {
+        VIEWS.set(view, target);
+        if (deep) DEEP.add(view);
     },
     _raw: raw,
     // A value written into a container, as a view of reactive() stores it;
@@ -397,9 +400,34 @@ const api = {
 // Python writes better itself, `reactive()`.
 registerModule('_vue', api);
 
+// What the page is handed of an object of Python's read through `vue.py`'s
+// views first, `shown`, and what `{{ }}` shows of a container, each ref it
+// holds read too, `displayed`: `vue.py`'s `_shown`, handed over as it loads.
+let shown = (value) => value;
+let displayed = (value) => value;
+
+// Whether a value holds a ref, at any depth of its lists, tuples, dicts and
+// views of `vue.py`'s, each looked at once.
+function holdsRef(value, seen = new Set()) {
+    if (Vue.isRef(value)) return true;
+    if (VIEWS.has(value)) return holdsRef(VIEWS.get(value), seen);
+    if (typeof value !== 'object' || value === null || seen.has(value)) return false;
+    seen.add(value);
+    if (Array.isArray(value)) return value.some((one) => holdsRef(one, seen));
+    return $B.is_dict(value) && pyEntries(value).some(([, one]) => holdsRef(one, seen));
+}
+
 // What `{{ }}` shows of a value: Python's text, nothing for None; of a ref,
-// what it holds, as Vue shows one.
-const text = (value) => (value === NONE || value === undefined || value === null ? '' : typeof value === 'string' ? value : Vue.isRef(value) ? text(value.value) : pyStr(value));
+// what it holds, as Vue shows one, within a list, a tuple, a dict or a view
+// too.
+const text = (value) =>
+    value === NONE || value === undefined || value === null
+        ? ''
+        : typeof value === 'string'
+          ? value
+          : Vue.isRef(value)
+            ? text(value.value)
+            : pyStr(typeof value === 'object' && holdsRef(value) ? displayed(value) : value);
 
 // Brylters' filters, `{{ slugify(title) }}`, starting from the text the
 // template shows of a value, as every filter of a template does.
@@ -417,10 +445,6 @@ function each(value) {
     if (!walked.has(value)) walked.set(value, _b_.list.$factory(value));
     return walked.get(value);
 }
-
-// What the page is handed of an object of Python's read through `vue.py`'s
-// views first, `shown`, which `vue.py` hands over as it loads.
-let shown = (value) => value;
 
 // A value as the page's attributes take it: a string, a number, a boolean as
 // it is, with nothing of Python's to read.
@@ -441,6 +465,7 @@ registerModule('_vuython', {
     plain,
     shows(fn) {
         shown = (value) => call(fn, value);
+        displayed = (value) => call(fn, value, true);
     },
     truth: (value) => $B.$bool(value),
     each,
