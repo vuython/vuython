@@ -236,6 +236,28 @@ function viewsChange() {
   shallowFirst.b.child.n += 1
   deepFirst.b.child.n += 1
 }
+
+const native = shallowReactive({})
+native.count = 0
+const nativeList = shallowReactive([])
+const nativeHits = ref(0)
+const nativeDeep = ref(0)
+const nativeListed = ref(0)
+
+watch(native, () => {
+  nativeHits.value += 1
+}, { flush: 'sync' })
+watch(native, () => {
+  nativeDeep.value += 1
+}, { deep: true })
+watch(nativeList, () => {
+  nativeListed.value += 1
+})
+
+function nativeChange() {
+  native.count += 1
+  nativeList.push(native.count)
+}
 </script>
 
 <template>
@@ -275,4 +297,6 @@ function viewsChange() {
   <button @click="itemChange">item change</button>
   <p class="views">{{ shallowCount }}/{{ deepCount }}</p>
   <button @click="viewsChange">views change</button>
+  <p class="native">{{ native.count }} {{ nativeHits }}/{{ nativeDeep }}/{{ nativeListed }}</p>
+  <button @click="nativeChange">native change</button>
 </template>

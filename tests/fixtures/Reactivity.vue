@@ -289,6 +289,36 @@ watch(deep_first, on_deep_first, deep=True)
 def views_change():
     shallow_first["b"]["child"]["n"] += 1
     deep_first["b"]["child"]["n"] += 1
+
+
+native = shallow_reactive(js.Object.new())
+native.count = 0
+native_list = shallow_reactive(js.Array.new())
+native_hits = ref(0)
+native_deep = ref(0)
+native_listed = ref(0)
+
+
+def on_native(*_):
+    native_hits.value += 1
+
+
+def on_native_deep(*_):
+    native_deep.value += 1
+
+
+def on_native_listed(*_):
+    native_listed.value += 1
+
+
+watch(native, on_native, flush="sync")
+watch(native, on_native_deep, deep=True)
+watch(native_list, on_native_listed)
+
+
+def native_change():
+    native.count += 1
+    native_list.push(native.count)
 </script>
 
 <template>
@@ -328,4 +358,6 @@ def views_change():
   <button @click="item_change">item change</button>
   <p class="views">{{ shallow_count }}/{{ deep_count }}</p>
   <button @click="views_change">views change</button>
+  <p class="native">{{ native.count }} {{ native_hits }}/{{ native_deep }}/{{ native_listed }}</p>
+  <button @click="native_change">native change</button>
 </template>

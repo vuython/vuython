@@ -221,11 +221,12 @@ function watchOptions(keywords, name) {
 // Vue watches a reactive object, and the view handed to the callback.
 const WATCHED = new WeakMap();
 
-// A source Vue watches: a ref as it is, a view by what reads it, a function of
-// Python's called, a list of them each.
+// A source Vue watches: a ref and a reactive object of Vue's as they are, an
+// array of Vue's too, a view by what reads it, a function of Python's called,
+// a list of them each.
 const source = (value) => {
+    if (Vue.isRef(value) || Vue.isReactive(value)) return value;
     if (Array.isArray(value)) return value.map(source);
-    if (Vue.isRef(value)) return value;
 
     const reads = WATCHED.get(value);
     let changes = 0;
