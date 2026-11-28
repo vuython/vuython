@@ -47,5 +47,6 @@ amp = "&amp;"
 <section id="s26">{% raw %}<b v-if="False">pear {{ word }}</b> {{ word }} <i v-show="False">fig</i>{% endraw %}</section>
 <section id="s27">{{ "</template>" }}{# </template> #}<i title="</template>">{% if "</template>" %}x{% endif %}</i></section>
 <section id="s28">{% for row in ["pear"] %}<b title="Usage :key='row'" :key="row">{{ row }}</b>{% endfor %}{% for row in ["fig"] %}<i data-k=':key="row"'>{{ row }}</i>{% endfor %}</section>
+<section id="s29"><i title="{{ '{% for item in items %}' }}">x</i></section>
 <button @click="books.append({'id': 4, 'title': 'Solaris', 'year': 1961, 'tags': ['sf']})">add</button>
 </template>

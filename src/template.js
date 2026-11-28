@@ -281,19 +281,23 @@ export function readTemplate(text, { name = 'template', source = '', line: first
                 at = close + 1;
                 continue;
             }
-            if (value.includes('{%')) fail(`an attribute holds no {% %}: \`${attribute}="{{ 'on' if active else '' }}"\``, open);
-
             const pieces = [];
             let from = 0;
+            // Its text, which holds no tag of Jinja's, outside the forms, whose
+            // Python may hold one, `title="{{ '{% x %}' }}"`.
+            const said = (piece, at) => {
+                if (piece.includes('{%')) fail(`an attribute holds no {% %}: \`${attribute}="{{ 'on' if active else '' }}"\``, open + at + piece.indexOf('{%'));
+                pieces.push({ text: piece });
+            };
 
             while (from < value.length) {
                 const start = value.indexOf('{{', from);
 
                 if (start < 0) {
-                    pieces.push({ text: value.slice(from) });
+                    said(value.slice(from), from);
                     break;
                 }
-                if (start > from) pieces.push({ text: value.slice(from, start) });
+                if (start > from) said(value.slice(from, start), from);
 
                 const found = form(open + start);
 
