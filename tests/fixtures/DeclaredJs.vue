@@ -5,6 +5,7 @@ import StepperJs from './StepperJs.vue'
 import PanelJs from './PanelJs.vue'
 import LabelledJs from './LabelledJs.vue'
 import KeptJs from './KeptJs.vue'
+import DoneJs from './DoneJs.vue'
 
 const label = ref('Steps')
 const n = ref(2)
@@ -51,6 +52,19 @@ const keptSeen = []
 function keepRef(el) {
   keptSeen.push(el !== null)
 }
+
+const spreadDone = ref('idle')
+const boundDone = ref('idle')
+
+function chooseSpread(label) {
+  spreadDone.value = label
+}
+
+function chooseBound(label) {
+  boundDone.value = label
+}
+
+const doneProps = { onDone: chooseSpread }
 </script>
 
 <template>
@@ -76,4 +90,7 @@ function keepRef(el) {
   <KeptJs :key="(pulse * 0 + 1) / 2" :ref="keepRef" />
   <button @click="pulse += 1">Pulse</button>
   <p class="kept-seen">{{ keptSeen.length ? 'seen' : 'unseen' }} {{ pulse }}</p>
+  <DoneJs v-bind="doneProps" />
+  <DoneJs :on-done="chooseBound" />
+  <p class="done">{{ spreadDone }} {{ boundDone }}</p>
 </template>

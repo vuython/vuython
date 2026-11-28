@@ -491,6 +491,12 @@ function each(value) {
 // it is, with nothing of Python's to read.
 const plain = (value) => (value === NONE ? undefined : plainData(typeof value === 'object' ? shown(value) : value));
 
+// A prop of Vue's that is a listener, `onDone`, as Vue tells one, and what it
+// is handed of Python's: a handler, or a list of them, each called with the
+// arguments it takes; None as undefined.
+const isOn = (key) => /^on[^a-z]/.test(key);
+const listener = (fn) => (fn === NONE ? undefined : Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn));
+
 // What Vue spreads of a mapping, `v-bind="attrs"`, `v-on="listeners"`: its
 // entries as Python's `dict()` reads them, a view's through its own reads,
 // each made what `each` makes of it, into an object of its own. Anything else,
@@ -524,10 +530,13 @@ registerModule('_vuython', {
     // class and style as the page takes them, in an object of its own at
     // each render, which Vue compares with the one before, as it copies a
     // reactive object it spreads.
-    spread: (table) => spreading(table, (key, value) => (key === 'class' || key === 'style' ? plain(value) : value)),
+    // A listener among them, `{"onDone": choose}`, as one of `v-on`.
+    spread: (table) => spreading(table, (key, value) => (isOn(key) ? listener(value) : key === 'class' || key === 'style' ? plain(value) : value)),
     // `v-on="listeners"`, a dict of events: Vue's object of their handlers,
     // a list of them, `{"click": [choose, label]}`, each called.
-    listeners: (table) => spreading(table, (key, fn) => (Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn))),
+    listeners: (table) => spreading(table, (key, fn) => listener(fn)),
+    // A component's prop that is a listener, `:on-done="choose"`.
+    listener,
     // A model's `get` and `set`, `define_model("label", get=lambda value: …)`,
     // made in the setup they read, handed to its model.
     through(...args) {

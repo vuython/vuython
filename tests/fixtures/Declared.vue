@@ -5,6 +5,7 @@ import Stepper
 import Panel
 import Labelled
 import Kept
+import Done
 
 label = ref("Steps")
 n = ref(2)
@@ -54,6 +55,21 @@ kept_seen = []
 
 def keep_ref(el):
     kept_seen.append(el is not None)
+
+
+spread_done = ref("idle")
+bound_done = ref("idle")
+
+
+def choose_spread(label):
+    spread_done.value = label
+
+
+def choose_bound(label):
+    bound_done.value = label
+
+
+done_props = {"onDone": choose_spread}
 </script>
 
 <template>
@@ -79,4 +95,7 @@ def keep_ref(el):
   <Kept :key="(pulse * 0 + 1) / 2" :ref="keep_ref" />
   <button @click="pulse += 1">Pulse</button>
   <p class="kept-seen">{{ 'seen' if kept_seen else 'unseen' }} {{ pulse }}</p>
+  <Done v-bind="done_props" />
+  <Done :on-done="choose_bound" />
+  <p class="done">{{ spread_done }} {{ bound_done }}</p>
 </template>
