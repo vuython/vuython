@@ -1,4 +1,4 @@
-from vue import computed, reactive, watch_effect
+from vue import computed, is_reactive, reactive, watch_effect
 
 state = reactive({"label": "pear", "tags": ["a"]})
 get = state.get
@@ -18,3 +18,12 @@ def note():
 
 
 watch_effect(note, flush="sync")
+filed = reactive({})
+row = filed.setdefault("child", {"label": "pear"})
+picked = computed(lambda: row["label"])
+handed = [
+    is_reactive(row),
+    is_reactive(reactive([{"n": 1}]).pop()),
+    is_reactive(reactive({"k": {"n": 1}}).pop("k")),
+    is_reactive(reactive({"k": {"n": 1}}).popitem()[1]),
+]

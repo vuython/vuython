@@ -142,7 +142,7 @@ class _Reactive:
 
     def __getattr__(self, name):
         found = getattr(self._target, name)
-        return found if name in _WRITES else _reading(self, name)
+        return _writing(self, name, found) if name in _WRITES else _reading(self, name)
 
     def __getitem__(self, key):
         return self._held(self._read()[key])
@@ -203,6 +203,26 @@ def _reading(view, name):
         if name == "copy":
             return {key: held(one) for key, one in found.items()} if isinstance(found, dict) else [held(one) for one in found]
         return found
+
+    return method
+
+
+def _writing(view, name, found):
+    """A method that changes a container, which reads nothing of the view; what
+    it hands back of what the container held read through the view as an item
+    is, as Vue's own hand back a reactive child: `setdefault`'s, `pop`'s and
+    `popitem`'s; the default `pop` is handed, for a key the dict holds not, as
+    it is."""
+    if name not in ("setdefault", "pop", "popitem"):
+        return found
+    held = view._held
+
+    def method(*args):
+        if name == "pop" and len(args) == 2:
+            one = found(args[0], _ABSENT)
+            return args[1] if one is _ABSENT else held(one)
+        one = found(*args)
+        return (one[0], held(one[1])) if name == "popitem" else held(one)
 
     return method
 

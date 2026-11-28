@@ -16,7 +16,7 @@ import Stocked from './fixtures/Stocked.vue';
 import Watcher from './fixtures/Watcher.vue';
 import { rewritten } from './fixtures/rewritten.py';
 import { whole_reads } from './fixtures/firsts.py';
-import { got } from './fixtures/fallbacks.py';
+import { got, popped } from './fixtures/fallbacks.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -109,9 +109,22 @@ it('reads a view at the call of a method taken off it, as Vue reads at the call 
     expect(runs.length).toBe(1);
 });
 
+it('hands what a method that changes a view hands back of what it holds through the view, as Vue hands a reactive child', () => {
+    const { filed, picked, handed } = $B.imported.held;
+
+    expect([$B.builtins.repr(handed), picked.value]).toEqual(['[True, True, True, True]', 'pear']);
+    $B.$setitem($B.$getitem(filed, 'child'), 'label', 'apple');
+    expect(picked.value).toBe('apple');
+});
+
 it("hands back get's default of a key a dict holds not as the caller handed it, as the dict does, and what it holds through the view", () => {
     expect([...got()]).toEqual([true, true, true, true, true]);
 });
+
+it("hands back pop's default of a key a dict holds not as the caller handed it, as the dict does, and what it held through the view", () => {
+    expect([...popped()]).toEqual([true, true]);
+});
+
 
 it("wakes no reader of a list a view is in when the view's repr or an == reads it for the first time, a read changing nothing", () => {
     expect([...whole_reads()]).toEqual([1, 1]);
