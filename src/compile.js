@@ -201,6 +201,8 @@ function scriptParts(python, source, line) {
     // targets of each call of one.
     const makers = new Map();
     const made = [];
+    // The `global` statements of the script's functions.
+    const globals = [];
     const macros = { models: [] };
     const edits = [];
     const text = (node) => python.slice(begin(node), end(node));
@@ -271,12 +273,9 @@ function scriptParts(python, source, line) {
         const targets = is(node, 'Assign') ? node.targets : is(node, 'AugAssign', 'AnnAssign') ? [node.target] : [];
 
         // `global last_time` in a function of the script: the script is one
-        // instance's setup, so its names are the setup's, `nonlocal`.
-        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) {
-            walk(node.body, (one) => {
-                if (is(one, 'Global')) edits.push({ from: begin(one), to: begin(one) + 'global'.length, text: 'nonlocal' });
-            });
-        }
+        // instance's setup, so its names are the setup's, `nonlocal`; a name
+        // it imports, which stays the module's, `global` still.
+        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) walk(node.body, (one) => is(one, 'Global') && globals.push(one));
 
         const value = is(node, 'Assign', 'AnnAssign') ? node.value : is(node, 'Expr') ? node.value : null;
 
@@ -327,6 +326,14 @@ function scriptParts(python, source, line) {
                 edits.push({ from: begin(value), to: begin(value.args[0]), text: '_vy_exposed = (' });
             }
         }
+    }
+
+    for (const one of globals) {
+        const own = one.names.filter((name) => bindings.has(name));
+        const module = one.names.filter((name) => !bindings.has(name));
+        const said = [own.length ? `nonlocal ${own.join(', ')}` : '', module.length ? `global ${module.join(', ')}` : ''].filter(Boolean).join('; ');
+
+        edits.push({ from: begin(one), to: end(one), text: said });
     }
 
     // A maker the script binds to something of its own, `def ref(): …`, is no

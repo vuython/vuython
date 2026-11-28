@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { vueOf } from '../src/compile.js';
 import Reserved from './fixtures/Reserved.vue';
+import Retitled from './fixtures/Retitled.vue';
 import Shown from './fixtures/Shown.vue';
 import Unset from './fixtures/Unset.vue';
 import Unlooped from './fixtures/Unlooped.vue';
@@ -98,6 +99,18 @@ describe('a template of Python', () => {
         app.mount(root);
         await nextTick();
         expect(root.textContent).toBe("['pear', ('fig',)] {'label': 'kiwi', 'rows': ['lime']} {'n': 1} ['plum'] ['date', [...]] [1, [...]]");
+        app.unmount();
+    });
+
+    it("writes a name a function declares global as the module's, an import, or as the setup's, a name it binds", async () => {
+        const root = document.createElement('div');
+        const app = createApp(Retitled);
+
+        app.mount(root);
+        await nextTick();
+        root.querySelector('button').click();
+        await nextTick();
+        expect(root.querySelector('p').textContent).toBe('apple:1:1');
         app.unmount();
     });
 
