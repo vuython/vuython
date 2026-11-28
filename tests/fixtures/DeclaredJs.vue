@@ -70,6 +70,7 @@ const nothing = { name: undefined }
 const noAttribute = undefined
 const noEvent = undefined
 const emptyText = ref(undefined)
+const keptRows = ref([{ id: 'A', start: 10, visible: true }, { id: 'B', start: 20, visible: true }])
 </script>
 
 <template>
@@ -102,4 +103,6 @@ const emptyText = ref(undefined)
   <LabelledJs v-bind="nothing" />
   <p class="unnamed" :[noAttribute]="'x'" @[noEvent]="countClick">unnamed</p>
   <input class="empty" v-model="emptyText">
+  <template v-for="row in keptRows" :key="row.id"><KeptJs v-if="row.visible" :label="row.id" :start="row.start" /></template>
+  <button @click="keptRows.reverse()">Reverse</button>
 </template>

@@ -75,6 +75,7 @@ nothing = {"name": None}
 no_attribute = None
 no_event = None
 empty_text = ref(None)
+kept_rows = ref([{"id": "A", "start": 10, "visible": True}, {"id": "B", "start": 20, "visible": True}])
 </script>
 
 <template>
@@ -107,4 +108,6 @@ empty_text = ref(None)
   <Labelled v-bind="nothing" />
   <p class="unnamed" :[no_attribute]="'x'" @[no_event]="count_click">unnamed</p>
   <input class="empty" v-model="empty_text">
+  {% for row in kept_rows %}{% if row.visible %}<Kept :key="row.id" :label="row.id" :start="row.start" />{% endif %}{% endfor %}
+  <button @click="kept_rows.reverse()">Reverse</button>
 </template>

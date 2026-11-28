@@ -748,20 +748,55 @@ function eventNames(code, source, line) {
 // The key a loop's first element is given, `<li :key="id(x)">`, which Vue
 // takes on the `<template>` that loops: read off the element as Vue's parser
 // reads it, past the comments before it, its value as the page reads it,
-// `:key` alone the name `key`, as Vue's; its lines kept.
+// `:key` alone the name `key`, as Vue's; its lines kept. Past a condition,
+// `{% if row.visible %}<Child :key="row.id">`, the key of the sole element
+// each of its branches holds, the same in each.
 function hoistKey(body) {
     const at = '<template>'.length;
-    const first = parseSfc(`<template>${body}</template>`).descriptor.template.ast.children.find((one) => one.type !== COMMENT && !(one.type === TEXT && !one.content.trim()));
-    const found = first?.type === ELEMENT ? first.props.find((one) => one.type === DIRECTIVE && one.name === 'bind' && one.arg?.isStatic && one.arg.content === 'key') : undefined;
+    const significant = (nodes) => nodes.filter((one) => one.type !== COMMENT && !(one.type === TEXT && !one.content.trim()));
+    const has = (one, name) => one.props.some((prop) => prop.type === DIRECTIVE && prop.name === name);
+    const keysOf = (nodes) => {
+        const [first, ...others] = significant(nodes);
 
-    if (!found) return { key: null, rest: body };
+        if (first?.type !== ELEMENT) return null;
+        if (!(first.tag === 'template' && has(first, 'if'))) {
+            const key = first.props.find((one) => one.type === DIRECTIVE && one.name === 'bind' && one.arg?.isStatic && one.arg.content === 'key');
 
-    const to = found.loc.end.offset - at;
-    let from = found.loc.start.offset - at;
+            return key ? [key] : null;
+        }
 
-    while (/\s/.test(body[from - 1])) from -= 1;
+        const branches = [first];
 
-    return { key: found.exp?.content ?? 'key', rest: body.slice(0, from) + '\n'.repeat(body.slice(from, to).split('\n').length - 1) + body.slice(to) };
+        for (const one of others) {
+            if (one.type !== ELEMENT || one.tag !== 'template' || !(has(one, 'else-if') || has(one, 'else'))) break;
+            branches.push(one);
+        }
+
+        const keys = [];
+
+        for (const branch of branches) {
+            const inner = significant(branch.children);
+            const found = inner.length === 1 ? keysOf(inner) : null;
+
+            if (!found) return null;
+            keys.push(...found);
+        }
+        return keys.every((one) => (one.exp?.content ?? 'key') === (keys[0].exp?.content ?? 'key')) ? keys : null;
+    };
+    const keys = keysOf(parseSfc(`<template>${body}</template>`).descriptor.template.ast.children);
+
+    if (!keys) return { key: null, rest: body };
+
+    let rest = body;
+
+    for (const one of [...keys].sort((a, b) => b.loc.start.offset - a.loc.start.offset)) {
+        const to = one.loc.end.offset - at;
+        let from = one.loc.start.offset - at;
+
+        while (/\s/.test(rest[from - 1])) from -= 1;
+        rest = rest.slice(0, from) + '\n'.repeat(rest.slice(from, to).split('\n').length - 1) + rest.slice(to);
+    }
+    return { key: keys[0].exp?.content ?? 'key', rest };
 }
 
 // The lines of a Jinja tag its Vue form leaves out, written after it, so that
