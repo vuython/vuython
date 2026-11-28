@@ -518,6 +518,14 @@ def native_relabel():
     native_child.label = "apple"
 
 
+update_ref = ref("pear")
+updated = reactive({"label": update_ref})
+
+
+def update_label():
+    updated.update({"label": "apple"})
+
+
 slice_flags = [type(sliced) is list, is_readonly(sliced[1]), is_reactive(reactive(["a", ["b"]])[:]), is_reactive(reactive(["a", ["b"]])[:][1])]
 
 
@@ -592,5 +600,7 @@ def stored_flags():
   <button @click="mixed_change">mixed change</button>
   <p class="js-watched">{{ js_parent["child"].label }}:{{ js_hits[0] }}/{{ js_hits[1] }}/{{ js_hits[2] }}</p>
   <button @click="native_relabel">native relabel</button>
+  <p class="updated">{{ update_ref }} {{ updated["label"] }} {{ is_ref(to_raw(updated)["label"]) }}</p>
+  <button @click="update_label">update label</button>
   <p class="sliced">{{ locked_rows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ ', '.join(str(one) for one in slice_flags) }}</p>
 </template>

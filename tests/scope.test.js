@@ -18,7 +18,7 @@ import { rewritten } from './fixtures/rewritten.py';
 import { storing_reads, whole_reads } from './fixtures/firsts.py';
 import { got, popped } from './fixtures/fallbacks.py';
 import { iterated } from './fixtures/keyed.py';
-import { extended } from './fixtures/prefixes.py';
+import { extended, updated } from './fixtures/prefixes.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -127,13 +127,24 @@ it("hands back pop's default of a key a dict holds not as the caller handed it, 
     expect([...popped()]).toEqual([true, true]);
 });
 
-it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {
-    expect([...iterated()]).toEqual([true, 'apple', true, true, 'apple', true]);
-});
-
 // What CPython's list holds after the same writes.
 it('extends a list through its view item by item, as CPython does, what came before an error kept, the list itself at once', () => {
     expect([...extended()]).toEqual(['[1, 7]', '[1, 1]']);
+});
+
+// What CPython's dict holds, and raises, after the same writes.
+it('updates a dict through its view pair by pair, as CPython does, what came before an error kept, an object of JavaScript\'s as the dict reads it', () => {
+    expect([...updated()]).toEqual([
+        "{'a': 1, 'x': 7}",
+        'ValueError: dictionary update sequence element #1 has length 3; 2 is required',
+        'TypeError: object is not iterable',
+        'TypeError: update expected at most 1 argument, got 2',
+        true
+    ]);
+});
+
+it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {
+    expect([...iterated()]).toEqual([true, 'apple', true, true, 'apple', true]);
 });
 
 it("reads and writes a dict's key of the class slice as a key, as the dict does", () => {

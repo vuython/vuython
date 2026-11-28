@@ -415,6 +415,13 @@ function nativeRelabel() {
   nativeChild.label = 'apple'
 }
 
+const updateRef = ref('pear')
+const updated = reactive({ label: updateRef })
+
+function updateLabel() {
+  Object.assign(updated, { label: 'apple' })
+}
+
 const lockedRows = readonly(['pear', ['fig']])
 const sliced = lockedRows.slice()
 const copied = [...lockedRows]
@@ -494,5 +501,7 @@ function storedFlags() {
   <button @click="mixedChange">mixed change</button>
   <p class="js-watched">{{ jsParent.child.label }}:{{ jsHits[0] }}/{{ jsHits[1] }}/{{ jsHits[2] }}</p>
   <button @click="nativeRelabel">native relabel</button>
+  <p class="updated">{{ updateRef }} {{ updated.label }} {{ isRef(toRaw(updated).label) ? 'True' : 'False' }}</p>
+  <button @click="updateLabel">update label</button>
   <p class="sliced">{{ lockedRows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ sliceFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>

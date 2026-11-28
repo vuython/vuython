@@ -3,6 +3,7 @@ dict that Vue follows as it follows its own reactive objects."""
 
 # Brython's loop, which runs the coroutine an async callback hands back.
 from browser import aio, window  # noqa: F401
+from javascript import JSObject
 from _vuython import each as _each, shows as _shows
 from _vue import (
     _follow_alone,
@@ -143,7 +144,7 @@ class _Reactive:
             for name in _STORES:
                 found = getattr(target, name, None)
                 if found is not None:
-                    object.__setattr__(self, name, _storing(name, found, self._held))
+                    object.__setattr__(self, name, _storing(name, found, self))
         # Followed by its own reads: what a ref, a computed or a prop holds of
         # it, and a deep watcher of Vue's, goes no further, as Vue's proxy.
         mark_raw(self)
@@ -263,10 +264,12 @@ def _writing(view, name, found):
 _STORES = {"append", "insert", "extend", "update", "setdefault"}
 
 
-def _storing(name, found, held):
+def _storing(name, found, view):
     """A method that stores what it is handed, through a view of reactive(),
     as Vue's reactive object stores it: a view of reactive() the container it
-    follows, a shallow or a read-only one as it is."""
+    follows, a shallow or a read-only one as it is; `update`'s, each written
+    as the view writes a key, as Vue's Object.assign() writes each, through
+    a ref the key holds."""
     if name == "append":
 
         def append(value):
@@ -294,13 +297,33 @@ def _storing(name, found, held):
         return extend
     if name == "update":
 
+        # As CPython updates a dict: a mapping by its keys(), pairs as they
+        # come, then the keywords, what came before an error kept; an object
+        # of JavaScript's by its own names, as the engine reads one.
         def update(*args, **kwargs):
-            found({key: _raw(one) for key, one in dict(*args, **kwargs).items()})
+            if len(args) > 1:
+                raise TypeError(f"update expected at most 1 argument, got {len(args)}")
+            if args and isinstance(args[0], JSObject):
+                args = (dict(args[0]),)
+            if args and hasattr(args[0], "keys"):
+                for key in args[0].keys():
+                    view[key] = args[0][key]
+            elif args:
+                for at, pair in enumerate(args[0]):
+                    try:
+                        pair = list(pair)
+                    except TypeError:
+                        raise TypeError("object is not iterable") from None
+                    if len(pair) != 2:
+                        raise ValueError(f"dictionary update sequence element #{at} has length {len(pair)}; 2 is required")
+                    view[pair[0]] = pair[1]
+            for key, one in kwargs.items():
+                view[key] = one
 
         return update
 
     def setdefault(key, default=None):
-        return held(found(key, _raw(default)))
+        return view._held(found(key, _raw(default)))
 
     return setdefault
 
