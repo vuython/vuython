@@ -23,12 +23,21 @@ listeners = {"click": add}
 attributes = {"title": "bound", "data-kind": "plain"}
 listed = {"items": [{"id": 2, "name": "fig"}]}
 shown = Panel
+told = ref("")
+
+
+def tell(event):
+    told.value = event.type
+
+
+many = {"click": [add, tell]}
 </script>
 
 <template>
   <button class="target" :[attribute_name]="'hello'" @[event_name]="add">{{ count }}</button>
   <button class="swap" @click="swap">swap</button>
   <button class="listened" v-on="listeners">{{ count }}</button>
+  <button class="many" v-on="many">{{ told }}</button>
   <span v-bind="attributes">bound</span>
   <Items v-bind="listed"></Items>
   <component :is="Panel"></component>
