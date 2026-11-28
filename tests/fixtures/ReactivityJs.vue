@@ -382,6 +382,20 @@ function relabel() {
   labelRow.label = 'apple'
 }
 
+const firstJs = {}
+firstJs.label = 'pear'
+const mixed = reactive({ child: firstJs })
+const secondJs = {}
+secondJs.label = 'pear'
+const assigned = reactive({})
+assigned.child = reactive(secondJs)
+const mixedLabels = computed(() => `${mixed.child.label} ${assigned.child.label} ${isReactive(mixed.child) ? 'True' : 'False'} ${isReadonly(readonly(mixed).child) ? 'True' : 'False'}`)
+
+function mixedChange() {
+  mixed.child.label = 'apple'
+  assigned.child.label = 'apple'
+}
+
 const lockedRows = readonly(['pear', ['fig']])
 const sliced = lockedRows.slice()
 const copied = [...lockedRows]
@@ -457,5 +471,7 @@ function storedFlags() {
   <button @click="store">store</button>
   <p class="unwrapped">{{ labelRow.label }}:{{ labelCounts[0] }}/{{ labelCounts[1] }}/{{ labelCounts[2] }}</p>
   <button @click="relabel">relabel</button>
+  <p class="mixed">{{ mixedLabels }}</p>
+  <button @click="mixedChange">mixed change</button>
   <p class="sliced">{{ lockedRows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ sliceFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>

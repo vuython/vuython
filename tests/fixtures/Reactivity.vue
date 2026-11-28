@@ -478,6 +478,21 @@ sliced = locked_rows[:]
 copied = locked_rows.copy()
 sliced[0] = "apple"
 copied[0] = "apple"
+first_js = js.Object.new()
+first_js.label = "pear"
+mixed = reactive({"child": first_js})
+second_js = js.Object.new()
+second_js.label = "pear"
+assigned = reactive({})
+assigned["child"] = reactive(second_js)
+mixed_labels = computed(lambda: f'{mixed["child"].label} {assigned["child"].label} {is_reactive(mixed["child"])} {is_readonly(readonly(mixed)["child"])}')
+
+
+def mixed_change():
+    mixed["child"].label = "apple"
+    assigned["child"].label = "apple"
+
+
 slice_flags = [type(sliced) is list, is_readonly(sliced[1]), is_reactive(reactive(["a", ["b"]])[:]), is_reactive(reactive(["a", ["b"]])[:][1])]
 
 
@@ -548,5 +563,7 @@ def stored_flags():
   <button @click="store">store</button>
   <p class="unwrapped">{{ label_row["label"] }}:{{ label_counts[0] }}/{{ label_counts[1] }}/{{ label_counts[2] }}</p>
   <button @click="relabel">relabel</button>
+  <p class="mixed">{{ mixed_labels }}</p>
+  <button @click="mixed_change">mixed change</button>
   <p class="sliced">{{ locked_rows[0] }}/{{ sliced[0] }}/{{ copied[0] }} {{ ', '.join(str(one) for one in slice_flags) }}</p>
 </template>

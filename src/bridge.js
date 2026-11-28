@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { arityNow, declared, host as runtime, lent, registerModule, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, writeAttr, MARKS, NONE } from 'bryntime';
+import { arityNow, declared, host as runtime, lent, registerModule, ownedByJavascript, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, writeAttr, MARKS, NONE } from 'bryntime';
 import { host as brylters, helpers } from 'brylters';
 
 export { withNamespace, pyError, jsCall, pythonModule } from 'bryntime';
@@ -243,6 +243,9 @@ const source = (value) => {
     return reads === undefined ? () => call(value) : () => (call(reads), (changes += 1));
 };
 
+// An object of JavaScript's own, which Vue makes a proxy of.
+const ownObject = (value) => value !== null && typeof value === 'object' && ownedByJavascript(value);
+
 // The views `vue.py` makes, each with the container it follows; those of
 // reactive() apart.
 const VIEWS = new WeakMap();
@@ -375,6 +378,15 @@ const api = {
         if (deep) DEEP.add(view);
     },
     _raw: raw,
+    // A child a view reads, as Vue's proxy hands one: of a ref a dict holds,
+    // what it holds, a list's as it is; an object of JavaScript's own made
+    // reactive, or read-only; any other as it is.
+    _child(value, view) {
+        if (Vue.isRef(value)) return $B.is_dict(VIEWS.get(view)) ? value.value : value;
+        return ownObject(value) ? Vue.reactive(value) : value;
+    },
+    _unwrapped: (value, view) => (Vue.isRef(value) && $B.is_dict(VIEWS.get(view)) ? value.value : value),
+    _readonly_child: (value) => (ownObject(value) && !Vue.isRef(value) ? Vue.readonly(value) : value),
     _is_slice: (value) => $B.get_class(value) === _b_.slice,
     // A value written into a container, as a view of reactive() stores it;
     // over a ref a dict holds, if it is no ref, not written, the ref handed

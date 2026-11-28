@@ -63,6 +63,9 @@ from _vue import (
     _viewed,
     _raw,
     _is_slice,
+    _child,
+    _unwrapped,
+    _readonly_child,
 )
 
 __all__ = [
@@ -154,7 +157,7 @@ class _Reactive:
         return self._wholly.value
 
     def _held(self, value):
-        return _view(value.value if is_ref(value) and isinstance(self._target, dict) else value)
+        return _view(_child(value, self))
 
     def __getattr__(self, name):
         found = getattr(self._target, name)
@@ -338,7 +341,7 @@ class _Readonly(_Reactive):
         return _Reactive._held(self, value) if self._inner is _Reactive else value
 
     def _held(self, value):
-        return _readonly_view(self._through(value.value if is_ref(value) and isinstance(self._target, dict) else value))
+        return _readonly_view(self._through(_unwrapped(value, self)))
 
     def __getattr__(self, name):
         if name in _WRITES:
@@ -566,10 +569,13 @@ def _view(value):
 def _readonly_view(value):
     """What a readonly() view hands, read-only too: a view made readonly() as
     readonly() makes one, as Vue's readonly makes a reactive child of its own;
-    a list or a dict, of nothing reactive."""
+    a list or a dict, of nothing reactive; an object of JavaScript's, through
+    Vue's own."""
     if isinstance(value, _Reactive):
         return readonly(value)
-    if not isinstance(value, _CONTAINERS) or _is_raw(value):
+    if not isinstance(value, _CONTAINERS):
+        return _readonly_child(value)
+    if _is_raw(value):
         return value
     return _one(_Readonly, value, None)
 
