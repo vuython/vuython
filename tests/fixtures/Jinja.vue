@@ -45,5 +45,6 @@ amp = "&amp;"
 <section id="s24">{% for book in books %}<b :key = "book.id">{{ book.id }}</b>{% endfor %}{% for book in books %}<i :key=book.id>{{ book.id }}</i>{% endfor %}</section>
 <section id="s25">{% for n in 1, 2 %}<b>{{ n }}</b>{% else %}<i>none</i>{% endfor %}{% for n in word, 7 %}<i>{{ n }}</i>{% endfor %}{% for n in 3, 4 %}<u>{{ loop.index }}{{ n }}</u>{% endfor %}{% for n in 1, 2 if n > 1 %}<em>{{ n }}</em>{% endfor %}{% if 0, 0 %}<s>tuple</s>{% endif %}<p title="{{ 1, 2 }}">{{ 5, 6 }}</p></section>
 <section id="s26">{% raw %}<b v-if="False">pear {{ word }}</b> {{ word }} <i v-show="False">fig</i>{% endraw %}</section>
+<section id="s27">{{ "</template>" }}{# </template> #}<i title="</template>">{% if "</template>" %}x{% endif %}</i></section>
 <button @click="books.append({'id': 4, 'title': 'Solaris', 'year': 1961, 'tags': ['sf']})">add</button>
 </template>

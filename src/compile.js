@@ -743,9 +743,10 @@ const vueSyntax = (nodes) =>
 // same lines, or null for a component whose script is not Python or which has
 // no template: the language is said once, on the script, and the template
 // follows it. Found here, outside the script, the style and the comments, whose
-// text may hold the word, and to the `</template>` that closes it past those of
-// its slots, before Vue's parser reads its Python as JavaScript. `lang` as HTML
-// writes an attribute, spaces around its `=` and quotes or none.
+// text may hold the word, and read to the `</template>` that closes it past
+// those of its slots and of its Python (`readTemplate`), before Vue's parser
+// reads its Python as JavaScript. `lang` as HTML writes an attribute, spaces
+// around its `=` and quotes or none.
 function withVueTemplate(text, source) {
     const blocks = [...text.matchAll(/<!--[\s\S]*?-->|<(script|style)\b([^>]*)>[\s\S]*?<\/\1\s*>/g)];
 
@@ -760,25 +761,13 @@ function withVueTemplate(text, source) {
     const line = text.slice(0, start).split('\n').length;
 
     if (/\blang\s*=/.test(open[0])) throw new Error(`vuython — the template of a Python component is Python, as its script says: it takes no lang (${source}:${line})`);
-    const tags = /<!--[\s\S]*?-->|<template\b[^>]*>|<\/template\s*>/g;
-    let depth = 1;
-    let end = -1;
 
-    tags.lastIndex = start;
-    for (let found = tags.exec(text); found && end < 0; found = tags.exec(text)) {
-        if (found[0].startsWith('<!--')) continue;
-        if (found[0][1] === '/') depth -= 1;
-        else if (!found[0].endsWith('/>')) depth += 1;
-        if (depth === 0) end = found.index;
-    }
-    if (end < 0) throw new Error(`vuython — <template> is never closed (${source}:${line})`);
-
-    const { nodes, attributes } = readTemplate(text.slice(start, end), { name: 'vuython', source, line });
+    const { nodes, attributes, end } = readTemplate(text.slice(start), { name: 'vuython', source, line, closing: true });
 
     for (const one of attributes) {
         if (STRUCTURE[one.name]) throw new Error(`vuython — a template of Python writes ${one.name} as Jinja does, ${STRUCTURE[one.name]} (${source})`);
     }
-    return text.slice(0, start) + vueSyntax(nodes) + text.slice(end);
+    return text.slice(0, start) + vueSyntax(nodes) + text.slice(start + end);
 }
 
 export function vueOf(text, source) {

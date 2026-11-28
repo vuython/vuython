@@ -79,8 +79,10 @@ function loopTarget(text) {
 // What the template says: its text, the values it shows, its loops and its
 // conditions. `options.name` is the tool every refusal is said under,
 // `options.source` the file, and `options.line` the line of the file the
-// template's text starts on.
-export function readTemplate(text, { name = 'template', source = '', line: first = 1 } = {}) {
+// template's text starts on. With `options.closing`, the text runs on past
+// the template, which ends at the `</template>` that closes the one it starts
+// in, `end`, found past the forms, whose Python may hold one: `{{ "</template>" }}`.
+export function readTemplate(text, { name = 'template', source = '', line: first = 1, closing = false } = {}) {
     const starts = [0];
 
     for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
@@ -190,8 +192,14 @@ export function readTemplate(text, { name = 'template', source = '', line: first
     // The HTML around the forms: in a tag, `<li …>`, a form may only stand in
     // an attribute's value, which it makes a value of its own.
     let i = 0;
+    let depth = 1;
+    let end = text.length;
 
     while (i < text.length) {
+        if (closing && text.startsWith('</template', i) && /[\s>]/.test(text[i + 10] ?? '') && --depth === 0) {
+            end = i;
+            break;
+        }
         if (text.startsWith('<!--', i)) {
             const end = text.indexOf('-->', i);
             const stop = end < 0 ? text.length : end + 3;
@@ -232,6 +240,9 @@ export function readTemplate(text, { name = 'template', source = '', line: first
 
         while (at < text.length && /[\w:.-]/.test(text[at])) at += 1;
         if (!buffer) bufferAt = from;
+
+        const element = text.slice(from + 1, at);
+
         buffer += text.slice(from, at);
 
         while (at < text.length && text[at] !== '>') {
@@ -295,15 +306,17 @@ export function readTemplate(text, { name = 'template', source = '', line: first
             at = close + 1;
             bufferAt = at;
         }
+        if (element === 'template' && text[at - 1] !== '/') depth += 1;
         buffer += text.slice(at, at + 1);
         return at + 1;
     }
 
-    flush(text.length);
+    if (closing && depth > 0) fail('<template> is never closed', 0);
+    flush(end);
     if (stack.length > 1) {
         const open = stack[stack.length - 1];
 
         fail(`{% ${open.kind} %} is never closed by {% end${open.kind} %}`, open.at);
     }
-    return { nodes: root.children, attributes };
+    return { nodes: root.children, attributes, end };
 }

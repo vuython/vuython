@@ -36,7 +36,8 @@ const JINJA = {
         s23: '<p title="x &amp; y abc" class="it&#39;s abc">A &amp;amp; B &amp;amp;</p><b>raw</b><i>&amp;lt;</i>',
         s24: '<b :key = "book.id">1</b><b :key = "book.id">2</b><b :key = "book.id">3</b><i :key=book.id>1</i><i :key=book.id>2</i><i :key=book.id>3</i>',
         s25: '<b>1</b><b>2</b><i>abc</i><i>7</i><u>13</u><u>24</u><em>2</em><s>tuple</s><p title="(1, 2)">(5, 6)</p>',
-        s26: '<b v-if="False">pear {{ word }}</b> {{ word }} <i v-show="False">fig</i>'
+        s26: '<b v-if="False">pear {{ word }}</b> {{ word }} <i v-show="False">fig</i>',
+        s27: '&lt;/template&gt;<i title="</template>">x</i>'
     },
     added: {
         s1: '<ul><li :key="book.id">Dune (1965)</li><li :key="book.id">Hyperion (1989)</li><li :key="book.id">Ubik (1969)</li><li :key="book.id">Solaris (1961)</li></ul>',
@@ -64,7 +65,8 @@ const JINJA = {
         s23: '<p title="x &amp; y abc" class="it&#39;s abc">A &amp;amp; B &amp;amp;</p><b>raw</b><i>&amp;lt;</i>',
         s24: '<b :key = "book.id">1</b><b :key = "book.id">2</b><b :key = "book.id">3</b><b :key = "book.id">4</b><i :key=book.id>1</i><i :key=book.id>2</i><i :key=book.id>3</i><i :key=book.id>4</i>',
         s25: '<b>1</b><b>2</b><i>abc</i><i>7</i><u>13</u><u>24</u><em>2</em><s>tuple</s><p title="(1, 2)">(5, 6)</p>',
-        s26: '<b v-if="False">pear {{ word }}</b> {{ word }} <i v-show="False">fig</i>'
+        s26: '<b v-if="False">pear {{ word }}</b> {{ word }} <i v-show="False">fig</i>',
+        s27: '&lt;/template&gt;<i title="</template>">x</i>'
     }
 };
 
