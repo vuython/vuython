@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { arityNow, declared, host as runtime, lent, registerModule, ownedByJavascript, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, writeAttr, MARKS, NONE } from 'bryntime';
+import { arityNow, declared, host as runtime, lent, registerModule, ownedByJavascript, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, viewOf, writeAttr, MARKS, NONE } from 'bryntime';
 import { host as brylters, helpers } from 'brylters';
 
 export { withNamespace, pyError, jsCall, pythonModule } from 'bryntime';
@@ -196,6 +196,17 @@ function subscriber(start) {
 
 runtime.name = 'vuython';
 runtime.subscriber = subscriber;
+// A view of `vue.py`'s crosses to JavaScript as the container it follows, at
+// each door Bryntime keeps: Bryntime's view of that container, under watch,
+// what it holds too, so that JavaScript's reads follow it, as the view's own
+// first read takes it.
+runtime.crossesAs = (value) => {
+    const target = VIEWS.get(value);
+
+    if (target === undefined) return undefined;
+    if (MARKS.get(target) === undefined) mark(target);
+    return viewOf(target);
+};
 
 // What a view of `vue.py` reads a container through: told of a change of the
 // container alone, nothing under it, as Svelthon follows a keyed row, so that

@@ -1,4 +1,5 @@
 from vue import ref, shallow_ref, computed, custom_ref, unref, watch, reactive, readonly, shallow_reactive, shallow_readonly, effect_scope, mark_raw
+from _brylters import to_json
 from _vue import _is_raw
 
 refs = [
@@ -21,6 +22,18 @@ def read_by_python():
 
 def unref_of(value):
     return unref(value) is None
+
+
+state = reactive({"label": "pear", "rows": [1]})
+written = computed(lambda: js.JSON.stringify(state))
+
+
+def crossings():
+    """A view handed to JavaScript, as the container it follows; and what a
+    computed writes of it, again once it changed."""
+    before = written.value
+    state["label"] = "apple"
+    return [to_json(state), js.JSON.stringify(state), ",".join(js.Object.keys(state)), before, written.value]
 
 
 def watched():

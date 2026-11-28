@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import 'vuython/bridge';
 import Doors from './fixtures/Doors.vue';
-import { nones, refs, read_by_python, scopes, unref_of, watched } from './fixtures/doors.py';
+import { crossings, nones, refs, read_by_python, scopes, unref_of, watched } from './fixtures/doors.py';
 
 it('hands JavaScript None as undefined, the value of a ref, a shallow_ref, a computed and a custom_ref, which Python reads None', () => {
     expect([...refs].map((one) => one.value)).toEqual([undefined, undefined, undefined, undefined]);
@@ -15,6 +15,16 @@ it('hands JavaScript None as undefined, the value of a ref, a shallow_ref, a com
 
 it("hands Python JavaScript's undefined as None, through unref", () => {
     expect(unref_of(shallowRef(undefined))).toBe(true);
+});
+
+it('hands JavaScript a view as the container it follows, followed as it is read, as Vue hands its proxy', () => {
+    expect([...crossings()]).toEqual([
+        '{"label":"apple","rows":[1]}',
+        '{"label":"apple","rows":[1]}',
+        'label,rows',
+        '{"label":"pear","rows":[1]}',
+        '{"label":"apple","rows":[1]}'
+    ]);
 });
 
 it("reads a watcher's options of None as left out, as Vue reads undefined", () => {
