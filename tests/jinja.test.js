@@ -1,10 +1,12 @@
 // The template of Python against Jinja itself: each of its forms, a section of
 // Jinja.vue, shown as Jinja2 3.1.6 renders the same template with the same
 // values, on CPython 3.14 with autoescape on as Flask has it; at first, then
-// after the list it walks grows.
+// after the list it walks grows. And a loop's values read once, for its
+// `{% else %}` too, as Jinja reads them.
 import { createApp, nextTick } from 'vue';
 import { expect, it } from 'vitest';
 
+import Called from './fixtures/Called.vue';
 import Jinja from './fixtures/Jinja.vue';
 
 const JINJA = {
@@ -99,5 +101,16 @@ it("renders each of Jinja's forms as Jinja does", async () => {
     await nextTick();
     expect(errors).toEqual([]);
     expect(sections(root)).toEqual(expected('added'));
+    app.unmount();
+});
+
+it("calls a loop's values once, for its else too, as Jinja does", async () => {
+    const root = document.createElement('div');
+    const app = createApp(Called);
+
+    app.mount(root);
+    await nextTick();
+    // Jinja's render of `produce()`, `["pear"]` at its first call, `[]` after.
+    expect(html(root.querySelector('section'))).toBe(jinja('<span>pear</span>'));
     app.unmount();
 });

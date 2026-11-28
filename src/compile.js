@@ -639,15 +639,18 @@ const vueSyntax = (nodes) =>
             if (node.kind === 'raw') return node.text.replace(/\{\{/g, "{{ '{{' }}");
             if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text(${one.code})` : pyString(one.text))).join(' + '));
             if (node.kind === 'for') {
+                // Jinja's `{% else %}` of a loop, shown when it walks nothing:
+                // the values read once for both, as Jinja reads them, held by
+                // a loop of one turn around them.
+                const values = node.empty ? '_vy_values' : node.iter;
                 const { key, rest } = hoistKey(vueSyntax(node.children));
-                const each = node.loop ? `[${node.target}, loop] in _vy_loops(${node.iter})` : `${node.target} in ${node.iter}`;
-                const opening = `<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>`;
+                const each = node.loop ? `[${node.target}, loop] in _vy_loops(${values})` : `${node.target} in ${values}`;
+                const held = node.empty ? `<template ${attribute('v-for', `_vy_values in [${node.iter}]`)}>` : '';
+                const opening = `${held}<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>`;
                 const loop = `${opening}${kept(node.lines, opening)}${rest}</template>`;
 
-                // Jinja's `{% else %}` of a loop, shown when it walks nothing,
-                // its values written again on one line.
                 if (!node.empty) return `${loop}${kept(node.endLines)}`;
-                return `${loop}<template ${attribute('v-if', `not _vy_each(${node.iter.replace(/\n/g, ' ')})`)}>${kept(node.emptyLines)}${vueSyntax(node.empty)}</template>${kept(node.endLines)}`;
+                return `${loop}<template v-if="not _vy_each(_vy_values)">${kept(node.emptyLines)}${vueSyntax(node.empty)}</template></template>${kept(node.endLines)}`;
             }
             const branches = node.branches.map((branch, n) => {
                 const opening = `<template ${n === 0 ? attribute('v-if', branch.test) : branch.test === null ? 'v-else' : attribute('v-else-if', branch.test)}>`;
