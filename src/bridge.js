@@ -409,7 +409,8 @@ const camel = (name) => name.replace(/_([a-z])/g, (_, letter) => letter.toUpperC
 // A component's props as Python reads them, `props.filter_key`, of Vue's
 // `filterKey`, which `:filter-key` sets: what the parent handed, the same
 // object, which `is` and `id()` know again, each followed.
-// Each made at its first read, a render's often, in the component's scope.
+// Each made at its first read, a render's often, in the component's scope;
+// once it ended, an unmount's hook's, read as it is, followed by nothing.
 function snakeProps(props) {
     const followers = new Map();
     const scope = Vue.getCurrentScope();
@@ -420,6 +421,7 @@ function snakeProps(props) {
 
             const name = camel(key);
 
+            if (scope?.active === false) return target[name];
             if (!followers.has(name)) followers.set(name, scope ? scope.run(follower) : follower());
             return followers.get(name)(target[name]);
         }

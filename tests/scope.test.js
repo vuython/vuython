@@ -10,6 +10,7 @@ import { expect, it } from 'vitest';
 import 'vuython/bridge';
 import Clicked from './fixtures/Clicked.vue';
 import Held from './fixtures/Held.vue';
+import Leaving from './fixtures/Leaving.vue';
 import Owner from './fixtures/Owner.vue';
 import Stocked from './fixtures/Stocked.vue';
 import Watcher from './fixtures/Watcher.vue';
@@ -130,4 +131,15 @@ it('holds nothing for long of a view a handler read', async () => {
     clicked.app.unmount();
     for (const one of ['kiwi', 'lime']) append(basket, one);
     expect(MARKS.get(basket)?.owns.length ?? 0).toBe(0);
+});
+
+it('reads a prop that a component reads for the first time once its scope ended, as Vue does', () => {
+    const errors = [];
+    let saved = 'untouched';
+    const app = createApp(Leaving, { label: 'pear', record: (label) => (saved = label) });
+
+    app.config.errorHandler = (error) => errors.push(String(error?.message ?? error));
+    app.mount(document.createElement('div'));
+    app.unmount();
+    expect([saved, errors]).toEqual(['pear', []]);
 });
