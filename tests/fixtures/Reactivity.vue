@@ -314,6 +314,14 @@ def on_native_listed(*_):
 watch(native, on_native, flush="sync")
 watch(native, on_native_deep, deep=True)
 watch(native_list, on_native_listed)
+native_same = ref("")
+
+
+def on_native_same(now, before):
+    native_same.value = f"{now is native_list} {before is native_list} {is_reactive(now)}"
+
+
+watch(native_list, on_native_same)
 
 
 def native_change():
@@ -415,7 +423,7 @@ def layer_change():
   <button @click="item_change">item change</button>
   <p class="views">{{ shallow_count }}/{{ deep_count }}</p>
   <button @click="views_change">views change</button>
-  <p class="native">{{ native.count }} {{ native_hits }}/{{ native_deep }}/{{ native_listed }}</p>
+  <p class="native">{{ native.count }} {{ native_hits }}/{{ native_deep }}/{{ native_listed }} {{ native_same }}</p>
   <button @click="native_change">native change</button>
   <p class="sources">{{ direct_one }}/{{ listed_one }}/{{ listed_two }}/{{ listed_getter }}</p>
   <button @click="counted_change">counted change</button>

@@ -224,12 +224,15 @@ function watchOptions(keywords, name) {
 // Vue watches a reactive object, and the view handed to the callback.
 const WATCHED = new WeakMap();
 
-// A source Vue watches: a ref and a reactive object of Vue's as they are, an
-// array of Vue's too, a view by what reads it, a function of Python's called,
-// a list of them each.
+// A list of sources, as Vue tells one: an array that is neither a ref nor a
+// reactive object of Vue's, a reactive array of its own one source.
+const listed = (value) => Array.isArray(value) && !Vue.isRef(value) && !Vue.isReactive(value);
+
+// A source Vue watches: a ref and a reactive object of Vue's as they are, a
+// view by what reads it, a function of Python's called, a list of them each.
 const source = (value) => {
+    if (listed(value)) return value.map(source);
     if (Vue.isRef(value) || Vue.isReactive(value)) return value;
-    if (Array.isArray(value)) return value.map(source);
 
     const reads = WATCHED.get(value);
     let changes = 0;
@@ -279,7 +282,7 @@ const api = {
     watch(...args) {
         const [[from, then], keywords] = keywordsOf(args);
         const handed = (value, one) => (WATCHED.has(one) ? one : value);
-        const shown = (value) => (!Array.isArray(from) ? handed(value, from) : value.length ? from.map((one, at) => handed(value[at], one)) : value);
+        const shown = (value) => (!listed(from) ? handed(value, from) : value.length ? from.map((one, at) => handed(value[at], one)) : value);
 
         return Vue.watch(source(from), (now, before, cleanup) => pyHandler(then)(shown(now), before === undefined ? NONE : shown(before), cleanup), watchOptions(keywords, 'watch'));
     },

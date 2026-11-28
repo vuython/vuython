@@ -253,6 +253,12 @@ watch(native, () => {
 watch(nativeList, () => {
   nativeListed.value += 1
 })
+const nativeSame = ref('')
+const said = (flag) => (flag ? 'True' : 'False')
+
+watch(nativeList, (now, before) => {
+  nativeSame.value = `${said(now === nativeList)} ${said(before === nativeList)} ${said(isReactive(now))}`
+})
 
 function nativeChange() {
   native.count += 1
@@ -342,7 +348,7 @@ function layerChange() {
   <button @click="itemChange">item change</button>
   <p class="views">{{ shallowCount }}/{{ deepCount }}</p>
   <button @click="viewsChange">views change</button>
-  <p class="native">{{ native.count }} {{ nativeHits }}/{{ nativeDeep }}/{{ nativeListed }}</p>
+  <p class="native">{{ native.count }} {{ nativeHits }}/{{ nativeDeep }}/{{ nativeListed }} {{ nativeSame }}</p>
   <button @click="nativeChange">native change</button>
   <p class="sources">{{ directOne }}/{{ listedOne }}/{{ listedTwo }}/{{ listedGetter }}</p>
   <button @click="countedChange">counted change</button>
