@@ -288,6 +288,8 @@ const locked = readonly(reactive({ child: innerChild }))
 function lockedWrite() {
   locked.child.label = 'apple'
 }
+
+const computedFlags = [isReadonly(chosen), isReadonly(double), isReadonly(toRef(() => 1))]
 </script>
 
 <template>
@@ -333,4 +335,5 @@ function lockedWrite() {
   <button @click="countedChange">counted change</button>
   <p class="locked">{{ isReadonly(locked.child) ? 'True' : 'False' }} {{ isReactive(locked.child) ? 'True' : 'False' }} {{ locked.child.label }}</p>
   <button @click="lockedWrite">locked write</button>
+  <p class="computed-flags">{{ computedFlags.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
 </template>

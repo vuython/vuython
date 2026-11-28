@@ -112,20 +112,23 @@ function follower() {
 }
 
 // `computed(fn)`: Vue's computed of a Python function, what it hands back
-// followed; `computed({"get": …, "set": …})`, Vue's writable one.
+// followed; `computed({"get": …, "set": …})`, Vue's writable one. Read-only
+// without a setter, as Vue's own (`is_readonly`).
 function computed(fn) {
     const made = $B.is_dict(fn) ? Object.fromEntries(pyEntries(fn)) : null;
     const inner = made
         ? Vue.computed({ get: () => call(made.get), set: (next) => call(made.set, python(next)) })
         : Vue.computed(() => call(fn));
     const follow = follower();
-
-    return Vue.customRef(() => ({
+    const outer = Vue.customRef(() => ({
         get: () => follow(inner.value),
         set(next) {
             inner.value = next;
         }
     }));
+
+    outer.__v_isReadonly = Vue.isReadonly(inner);
+    return outer;
 }
 
 // A ref of Vue's that its readers read `value` through, told of what `start`

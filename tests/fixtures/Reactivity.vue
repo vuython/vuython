@@ -360,6 +360,9 @@ locked = readonly(reactive({"child": inner_child}))
 
 def locked_write():
     locked["child"]["label"] = "apple"
+
+
+computed_flags = [is_readonly(chosen), is_readonly(double), is_readonly(to_ref(lambda: 1))]
 </script>
 
 <template>
@@ -405,4 +408,5 @@ def locked_write():
   <button @click="counted_change">counted change</button>
   <p class="locked">{{ is_readonly(locked["child"]) }} {{ is_reactive(locked["child"]) }} {{ locked["child"]["label"] }}</p>
   <button @click="locked_write">locked write</button>
+  <p class="computed-flags">{{ ', '.join(str(one) for one in computed_flags) }}</p>
 </template>
