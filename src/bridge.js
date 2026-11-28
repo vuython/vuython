@@ -384,6 +384,14 @@ registerModule('_vuython', {
     // `v-on="listeners"`, a dict of events: Vue's object of their handlers,
     // a list of them, `{"click": [choose, label]}`, each called.
     listeners: (table) => Object.fromEntries(pyEntries(table).map(([key, fn]) => [key, Array.isArray(fn) ? fn.map((one) => pyHandler(one)) : pyHandler(fn)])),
+    // A model's `get` and `set`, `define_model("label", get=lambda value: …)`,
+    // made in the setup they read, handed to its model.
+    through(...args) {
+        const [[model], keywords] = keywordsOf(args);
+
+        THROUGH.set(model, keywords);
+        return model;
+    },
     // What a `v-model` reads and writes, an expression of Python's: Vue
     // assigns its `.value`, `selected["r"] = value` run by `put`.
     lens: (get, put) => ({
@@ -462,8 +470,17 @@ export const propValue = (fn) => call(fn);
 // props: …`.
 export const propCheck = (fn, value, props) => $B.$bool(call(fn, value, givenProps(props)));
 
-// What a model's `get` and `set` make of the value Vue reads and writes.
-export const modelThrough = (fn, value) => call(fn, value);
+// What a model's `get` and `set` make of the value Vue reads and writes: the
+// functions the setup of its instance handed it (`through`), which read the
+// setup's names, as Vue's own `defineModel` keeps them in the setup; None,
+// none.
+const THROUGH = new WeakMap();
+
+export const modelThrough = (model, name, value) => {
+    const fn = THROUGH.get(model)[name];
+
+    return fn === undefined || fn === NONE ? value : call(fn, value);
+};
 
 // A directive of the script's, `v_focus`: a function, Vue's shorthand, or a
 // dict of its hooks under their Python names, each handed what Vue hands it,

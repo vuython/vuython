@@ -40,13 +40,15 @@ describe('a template of Python', () => {
         expect(() => vueOf(declaring('{"type": str, "validator": lambda guest: guest != ""}'), 'Card.vue')).not.toThrow();
     });
 
-    it("refuses a model's get or set that reads a name of the setup, and an option Vue has not", () => {
+    it("takes a model's get or set that reads a name of the setup, as Vue keeps them in the setup, and refuses an option of its prop that does, and an option Vue has not", () => {
         const modelled = (options) => `<script setup lang="py">\ndef shout(value):\n    return value.upper()\n\n\nword = define_model("word", ${options})\n</script>\n\n<template><p>{{ word }}</p></template>\n`;
 
-        expect(() => vueOf(modelled('get=shout'), 'Card.vue')).toThrow(
+        expect(() => vueOf(modelled('get=shout, set=lambda value: shout(value)'), 'Card.vue')).not.toThrow();
+        // On the line of the `.vue` it is written on.
+        expect(vueOf(modelled('\n    default="a",\n    get=shout,\n'), 'Card.vue').python.split('\n').findIndex((one) => one.includes('get=shout')) + 1).toBe(8);
+        expect(() => vueOf(modelled('default=shout("a"), get=shout'), 'Card.vue')).toThrow(
             'vuython — define_model() runs before the setup does: it reads shout, which the setup binds; import it from a module instead (Card.vue:6)'
         );
-        expect(() => vueOf(modelled('set=lambda shout: shout * 2'), 'Card.vue')).not.toThrow();
         expect(() => vueOf(modelled('defualt=""'), 'Card.vue')).toThrow(
             "vuython — define_model() takes Vue's options as keywords, type, required, default, validator, get, set: not defualt (Card.vue:6)"
         );

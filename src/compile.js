@@ -33,7 +33,7 @@ const REF_MAKERS = new Set(['ref', 'shallow_ref', 'computed', 'custom_ref', 'to_
 
 // The helpers the template's functions call, imported once.
 const HELPERS = [
-    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, listeners as _vy_listeners',
+    'from _vuython import unref as _vy_unref, text as _vy_text, plain as _vy_plain, truth as _vy_truth, each as _vy_each, given as _vy_given, handle as _vy_handle, lens as _vy_lens, listeners as _vy_listeners, through as _vy_through',
     'from _vuython import read_attr as _vy_read_attr, write_attr as _vy_write_attr',
     'from vue import is_ref as _vy_is_ref, _unview as _vy_unview, _loops as _vy_loops'
 ].join('\n');
@@ -295,12 +295,25 @@ function scriptParts(python, source, line) {
                 for (const key of Object.keys(options)) {
                     if (!MODEL_OPTIONS.includes(key)) throw new Error(`vuython — define_model() takes Vue's options as keywords, ${MODEL_OPTIONS.join(', ')}: not ${key} (${source}:${line + value.lineno - 1})`);
                 }
-                for (const key of ['get', 'set']) {
-                    model[key] = options[key] ? text(options[key]) : null;
-                    if (options[key]) model.read.push(options[key]);
-                }
+
+                // `get` and `set` left in the setup, which they may read, as
+                // Vue's own compiler leaves them in `useModel`: handed to the
+                // model there, the prop's options written None, on their lines.
+                const handed = `_vy_models[${macros.models.length}]`;
+                const through = value.keywords.filter((one) => one.arg === 'get' || one.arg === 'set');
+
+                for (const one of through) model[one.arg] = true;
                 macros.models.push(model);
-                as(`_vy_models[${macros.models.length - 1}]`);
+                if (!through.length) {
+                    as(handed);
+                } else {
+                    const [first] = value.args;
+                    const open = python.indexOf('(', end(value.func)) + 1;
+
+                    edits.push({ from: begin(value.func), to: end(value.func), text: '_vy_through' });
+                    edits.push(first ? { from: begin(first), to: end(first), text: lined(first, handed) } : { from: open, to: open, text: `${handed}, ` });
+                    for (const one of value.keywords) if (!through.includes(one)) edits.push({ from: begin(one.value), to: end(one.value), text: lined(one.value, 'None') });
+                }
             } else if (macro === 'define_expose' && is(node, 'Expr') && value.args.length === 1) {
                 macros.exposed = true;
                 edits.push({ from: begin(value), to: begin(value.args[0]), text: '_vy_exposed = (' });
@@ -328,8 +341,9 @@ function scriptParts(python, source, line) {
 // A prop's or a model's declaration as Vue takes it: the type Vue acts on,
 // whether it is required; its default and its check, Python's, functions of the
 // module, `defs`, which Vue calls before any setup runs, the check in a
-// development build only.
-function declarationJs(one, key, defs) {
+// development build only; a model's `get` and `set`, those its setup hands
+// `model`.
+function declarationJs(one, key, defs, model) {
     const parts = [];
     const vueTypes = one.types.map((type) => VUE_TYPES[type]).filter(Boolean);
     const made = `vuythonNamespace._vy_default_${key}`;
@@ -348,9 +362,7 @@ function declarationJs(one, key, defs) {
         parts.push(`validator: (value, props) => vuythonPropCheck(vuythonNamespace._vy_check_${key}, value, props)`);
     }
     for (const name of ['get', 'set']) {
-        if (!one[name]) continue;
-        defs.push(`def _vy_${name}_${key}(value):`, `    return (${one[name]})(value)`);
-        parts.push(`${name}: (value) => vuythonModelThrough(vuythonNamespace._vy_${name}_${key}, value)`);
+        if (one[name]) parts.push(`${name}: (value) => vuythonModelThrough(${model}, '${name}', value)`);
     }
     return `{ ${parts.join(', ')} }`;
 }
@@ -776,7 +788,7 @@ export function vueOf(text, source) {
     // Python's `filter_key`, Vue's `filterKey`, which `:filter-key` sets.
     const declarations = [];
     const propsJs = macros.props ? `defineProps({ ${macros.props.map((one, n) => `${camel(one.name)}: ${declarationJs(one, n, declarations)}`).join(', ')} })` : '{}';
-    const models = macros.models.map((one, n) => `const vuythonModel${n} = defineModel(${JSON.stringify(camel(one.name))}, ${declarationJs(one, `m${n}`, declarations)});`);
+    const models = macros.models.map((one, n) => `const vuythonModel${n} = defineModel(${JSON.stringify(camel(one.name))}, ${declarationJs(one, `m${n}`, declarations, `vuythonModel${n}`)});`);
 
     // Laid out on the lines of the `.vue`, so that an error, and the source
     // map, name the line the author wrote: `def __setup__` on the line of the
