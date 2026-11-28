@@ -319,7 +319,18 @@ const api = {
     on_render_triggered: (fn) => Vue.onRenderTriggered(pyHandler(fn)),
     next_tick: (fn = NONE) => (isPyCallable(fn) ? Vue.nextTick(() => run('next_tick()')(fn)) : Vue.nextTick()),
     provide: (key, value) => Vue.provide(key, value),
-    inject: (key, fallback = NONE) => Vue.inject(key, fallback),
+    // `inject(key, default_value, treat_default_as_factory)`: Vue's, its
+    // parameters under their Python names, the default a Python function Vue
+    // calls when the third says so.
+    inject(...args) {
+        const [[key, ...rest], keywords] = keywordsOf(args);
+        const [fallback = keywords.default_value ?? NONE, factory = keywords.treat_default_as_factory ?? false] = rest;
+
+        for (const name of Object.keys(keywords)) {
+            if (name !== 'default_value' && name !== 'treat_default_as_factory') $B.RAISE(_b_.TypeError, `inject() got an unexpected keyword argument '${name}'`);
+        }
+        return $B.$bool(factory) && isPyCallable(fallback) ? Vue.inject(key, () => call(fallback), true) : Vue.inject(key, fallback);
+    },
     has_injection_context: () => Vue.hasInjectionContext(),
     use_id: () => Vue.useId(),
     use_template_ref: (key) => Vue.useTemplateRef(key),

@@ -1,5 +1,5 @@
 <script setup lang="py">
-from vue import ref, use_id, use_template_ref, to_value, custom_ref, watch, on_watcher_cleanup
+from vue import ref, use_id, use_template_ref, to_value, custom_ref, watch, on_watcher_cleanup, inject
 
 field_id = use_id()
 box = use_template_ref("box")
@@ -52,6 +52,8 @@ def both():
 
 
 first, second = both()
+made = inject("missing", lambda: "pear", True)
+named = inject("missing", default_value=lambda: "fig", treat_default_as_factory=True)
 </script>
 
 <template>
@@ -62,7 +64,7 @@ first, second = both()
   <button @click="doubled = 10">Ten</button>
   <button @click="measure">Measure</button>
   <ul>{% for line in log %}<li>{{ line }}</li>{% endfor %}</ul>
-  <p class="pair">{{ first }}/{{ second }}</p>
+  <p class="pair">{{ first }}/{{ second }} {{ made }} {{ named }}</p>
   <button @click="first, second = second, first">Swap</button>
   <button @click="first, [second] = 'fig', ['kiwi']">Nested</button>
   <button @click="first = second = 'lime'">Chained</button>

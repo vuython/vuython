@@ -1,5 +1,5 @@
 <script setup>
-import { ref, useId, useTemplateRef, toValue, customRef, watch, onWatcherCleanup } from 'vue'
+import { ref, useId, useTemplateRef, toValue, customRef, watch, onWatcherCleanup, inject } from 'vue'
 
 const fieldId = useId()
 const box = useTemplateRef('box')
@@ -43,6 +43,8 @@ function both() {
 }
 
 const [first, second] = both()
+const made = inject('missing', () => 'pear', true)
+const named = inject('missing', () => 'fig', true)
 </script>
 
 <template>
@@ -53,7 +55,7 @@ const [first, second] = both()
   <button @click="doubled = 10">Ten</button>
   <button @click="measure">Measure</button>
   <ul><li v-for="line in log">{{ line }}</li></ul>
-  <p class="pair">{{ first }}/{{ second }}</p>
+  <p class="pair">{{ first }}/{{ second }} {{ made }} {{ named }}</p>
   <button @click="[first, second] = [second, first]">Swap</button>
   <button @click="[first, [second]] = ['fig', ['kiwi']]">Nested</button>
   <button @click="first = second = 'lime'">Chained</button>
