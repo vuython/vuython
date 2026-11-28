@@ -634,6 +634,27 @@ const attribute = (name, code) => {
 const decoded = (text) =>
     text.includes('&') ? parseSfc(`<template><i title="${text.replace(/"/g, '&quot;')}"></i></template>`).descriptor.template.ast.children[0].props[0].value.content : text;
 
+// `{% raw %}`: its markup as written, as Jinja writes it, each element of it
+// kept from Vue's compiler with `v-pre`, its directives attributes as they
+// are; the `{{` of the text around them shown as text.
+const rawMarkup = (text) => {
+    const shown = (part) => part.replace(/\{\{/g, "{{ '{{' }}");
+    const at = '<template>'.length;
+    let out = '';
+    let from = 0;
+
+    for (const one of parseSfc(`<template>${text}</template>`).descriptor.template.ast.children) {
+        if (one.type !== ELEMENT) continue;
+
+        const start = one.loc.start.offset - at;
+        const name = start + 1 + one.tag.length;
+
+        out += `${shown(text.slice(from, start))}${text.slice(start, name)} v-pre${text.slice(name, one.loc.end.offset - at)}`;
+        from = one.loc.end.offset - at;
+    }
+    return out + shown(text.slice(from));
+};
+
 // The text of a template made a Python string.
 const pyString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
 
@@ -692,8 +713,7 @@ const vueSyntax = (nodes) =>
         .map((node) => {
             if (node.kind === 'text') return node.text;
             if (node.kind === 'print') return `{{ ${node.code} }}`;
-            // `{% raw %}`: its `{{` shown as text.
-            if (node.kind === 'raw') return node.text.replace(/\{\{/g, "{{ '{{' }}");
+            if (node.kind === 'raw') return rawMarkup(node.text);
             if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text((${one.code}))` : pyString(decoded(one.text)))).join(' + '));
             if (node.kind === 'for') {
                 // Jinja's `{% else %}` of a loop, shown when it walks nothing:
