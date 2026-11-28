@@ -488,6 +488,11 @@ function templateFunctions(template, script, source) {
 
             const store = is(node.ctx, 'Store');
 
+            // `del first`: the setup's name unbound, as Python unbinds it.
+            if (is(node.ctx, 'Del')) {
+                if (script.bindings.has(node.id)) nonlocal.add(node.id);
+                return;
+            }
             // A name the script imports may hold a ref, as Vue's own
             // template reads an import: read as its value, written through
             // `.value`, as it cannot be bound again.
@@ -542,8 +547,71 @@ function templateFunctions(template, script, source) {
 
             return [`[${unpacked.join(', ')}] = ${from}`, ...target.elts.flatMap((one, at) => written(is(one, 'Starred') ? one.value : one, owns[at]))];
         };
+        // Where the header of a `for` or a `with` ends, the colon after its
+        // last node, past the comments between them, `with (first(),  # one:
+        // two`, which alone of what may stand there hold one.
+        const headerEnd = (node) => (is(node, 'For', 'AsyncFor') ? end(node.iter) : end(node.items.at(-1).optional_vars ?? node.items.at(-1).context_expr));
+        const colonAfter = (text, at) => {
+            for (let i = at; i < text.length; i++) {
+                if (text[i] === ':') return i + 1;
+                if (text[i] === '#') i = text.indexOf('\n', i);
+                if (i < 0) break;
+            }
+            return text.length;
+        };
+
+        // `with first() as field, capture(field):`, each context in a `with`
+        // of its own, as Python defines several, so that each target is
+        // written before the next context is made: a body on its lines one
+        // level further for each, a string's own lines as they are.
+        const several = [];
 
         walk(tree.body[0].body, (node) => {
+            if (is(node, 'With', 'AsyncWith') && node.items.slice(0, -1).some((one) => one.optional_vars && holds(one.optional_vars))) several.push(node);
+        });
+        if (several.length) {
+            const [node] = several;
+            const [first] = node.body;
+            const deeper = 4 * (node.items.length - 1);
+            const block = def.slice(colonAfter(def, headerEnd(node)), begin(first)).includes('\n');
+            const keyword = is(node, 'AsyncWith') ? 'async with' : 'with';
+            const item = (one) => (one.optional_vars ? `${def.slice(begin(one.context_expr), end(one.context_expr))} as ${def.slice(begin(one.optional_vars), end(one.optional_vars))}` : def.slice(begin(one.context_expr), end(one.context_expr)));
+            const headers = node.items.map((one, at) => `${at ? ' '.repeat(node.col_offset + 4 * at) : ''}${keyword} ${item(one)}:`);
+            const strings = new Set();
+            const starts = [0];
+
+            for (let i = 0; i < def.length; i++) if (def[i] === '\n') starts.push(i + 1);
+            walk(node, (one) => {
+                if (is(one, 'Constant', 'JoinedStr') && one.end_lineno > one.lineno) for (let at = one.lineno + 1; at <= one.end_lineno; at++) strings.add(at);
+            });
+            fixes.push({ from: begin(node), to: begin(first), text: `${headers.join('\n')}${block ? `\n${' '.repeat(first.col_offset + deeper)}` : ' '}` });
+            if (block) for (let at = first.lineno + 1; at <= node.end_lineno; at++) if (!strings.has(at)) fixes.push({ from: starts[at - 1], to: starts[at - 1], text: ' '.repeat(deeper) });
+            return maybeRefs(edited(def, fixes), names, line);
+        }
+
+        walk(tree.body[0].body, (node) => {
+            // `for first in rows:`, `with open_it() as first:`: the target a
+            // name of the handler's own, written as an assignment writes it
+            // as the body starts, on the colon's line for a body on it.
+            const bound = is(node, 'For', 'AsyncFor') ? [node.target] : is(node, 'With', 'AsyncWith') ? node.items.map((one) => one.optional_vars).filter(Boolean) : [];
+
+            if (bound.some(holds)) {
+                const writes = [];
+
+                for (const target of bound.filter(holds)) {
+                    const named = `_vy_w${made++}`;
+
+                    fixes.push({ from: begin(target), to: end(target), text: named });
+                    writes.push(...written(target, named));
+                }
+
+                const colon = colonAfter(def, headerEnd(node));
+                const [first] = node.body;
+                const block = def.slice(colon, begin(first)).includes('\n');
+
+                fixes.push({ from: colon, to: colon, text: block ? `\n${' '.repeat(first.col_offset)}${writes.join('; ')}` : ` ${writes.join('; ')};` });
+            }
+
             const own = `_vy_w${made}`;
 
             // `count += 1`: Python's own operator on what the name holds.

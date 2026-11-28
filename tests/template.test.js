@@ -6,6 +6,7 @@ import { vueOf } from '../src/compile.js';
 import Reserved from './fixtures/Reserved.vue';
 import Retitled from './fixtures/Retitled.vue';
 import Shown from './fixtures/Shown.vue';
+import Withheld from './fixtures/Withheld.vue';
 import Unset from './fixtures/Unset.vue';
 import Unlooped from './fixtures/Unlooped.vue';
 
@@ -112,6 +113,38 @@ describe('a template of Python', () => {
         await nextTick();
         expect(root.querySelector('p').textContent).toBe('apple:1:1');
         app.unmount();
+    });
+
+    it.each([
+        ['open', 'apple:apple:1:'],
+        ['twice', 'apple:apple:1:apple;'],
+        ['unwound', 'apple:apple:0:'],
+        ['block', 'apple:apple:1:apple;block'],
+        ['commented', 'apple:apple:1:apple;'],
+        ['looped', 'apple:apple:1:']
+    ])("writes a name of the setup's a handler's with binds through the ref it holds, as an assignment writes it, before the next context is made (%s)", async (button, shown) => {
+        const root = document.createElement('div');
+        const app = createApp(Withheld);
+
+        app.mount(root);
+        await nextTick();
+        root.querySelector(`button.${button}`).click();
+        await nextTick();
+        expect(root.querySelector('p').textContent).toBe(shown);
+        app.unmount();
+    });
+
+    it("makes each context of an async with an async with of its own, as of a with, so that each target is written before the next context is made", () => {
+        const { python } = vueOf(component('<button @click="async def go():\n    nonlocal xs\n    async with a() as xs, b(xs):\n        pass">x</button>'), 'Shelf.vue');
+
+        expect(python).toMatch(/async with a\(\) as (_vy_w\d+):\n +xs = _vy_write\(xs, \1\)\n +async with b\(/);
+    });
+
+    it("unbinds a name of the setup's a handler deletes, as Python does", () => {
+        const { python } = vueOf(component('<button @click="del xs">x</button>'), 'Shelf.vue');
+
+        expect(python).toContain('nonlocal xs');
+        expect(python).toContain('del xs');
     });
 
     it('hands a v-model None as undefined, an empty field, as Vue shows one', async () => {

@@ -90,6 +90,7 @@ named = inject("missing", default_value=lambda: "fig", treat_default_as_factory=
   <button @click="if index == 0: index += 2">If</button>
   <button @click="for one in [3]: index = one">For</button>
   <button @click="index: int = 4">Annotated</button>
+  <button @click="for index in [6]: pass">Looped</button>
   <p class="event">{{ chosen_event }}</p>
   <button @click="select(event, $event.type)">Event</button>
   {% for event in events %}<button @click="select(event, $event.type)">{{ event }}</button>{% endfor %}
