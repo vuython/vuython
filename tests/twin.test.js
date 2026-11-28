@@ -82,7 +82,7 @@ describe('a component in Python', () => {
         ['forms: v-model of text, a box, boxes of a list, radios, a multiple select, a number, an item of a reactive dict', Forms, FormsJs],
         ['a tree: a component imported, itself again, props in snake_case followed in the child, emits passed up, a template ref, global', Tree, TreeJs],
         ['effects: watch, an async watch_effect, a lambda handler, __js__, v-else-if, a style of a dict', Effects, EffectsJs],
-        ['slots: scoped ones, their props destructured or whole, their fallback, the parent\'s own names in them', Slots, SlotsJs],
+        ['slots: scoped ones, their props destructured, nested, defaulted and the rest, or whole, their fallback, the parent\'s own names in them', Slots, SlotsJs],
         ['computed: the list or the dict it hands back changed in place, by a v-model or a handler', Todos, TodosJs],
         ['declarations: props typed, defaulted, validated, cast from their absence; define_model, two of them; define_expose, read by the parent', Declared, DeclaredJs],
         ['the rest of the API: use_id, use_template_ref, custom_ref, to_value, on_watcher_cleanup, directives of the script, a ref a function of its own made', Api, ApiJs],

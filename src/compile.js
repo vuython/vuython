@@ -5,7 +5,7 @@
 // is a function of it, which the template calls; Brycomp compiles the module.
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { parse as parseSfc } from 'vue/compiler-sfc';
+import { parse as parseSfc, babelParse, extractIdentifiers } from 'vue/compiler-sfc';
 import { compile as compileCommon, declaredExports, jsImportLine, templateDots, JS_RESERVED } from 'brycomp';
 import { helpers } from 'brylters';
 
@@ -536,21 +536,12 @@ function templateFunctions(template, script, source) {
 }
 
 // The names a slot's parameters or a loop's item bind: `props`, those of `{
-// item, index: at, size = 1 }`, or of `[[i, book], loop]` and `[first, ...rest]`.
+// item: { name }, index: at, size = 1 }`, or of `[[i, book], loop]` and
+// `[first, ...rest]`, as Vue's compiler finds them.
 const patternNames = (text) =>
-    /^\s*\[/.test(text)
-        ? text
-              .replace(/[[\]]|\.\.\./g, '')
-              .split(',')
-              .map((one) => one.trim())
-              .filter(Boolean)
-        : /^\s*\{/.test(text)
-          ? text
-                .replace(/^\s*\{|\}\s*$/g, '')
-                .split(',')
-                .map((one) => one.split('=')[0].split(':').pop().trim())
-                .filter(Boolean)
-          : [text.trim()];
+    babelParse(`(${text}) => {}`)
+        .program.body[0].expression.params.flatMap((one) => extractIdentifiers(one))
+        .map((one) => one.name);
 
 const indent = (text, by = '    ') => text.split('\n').map((line) => (line ? by + line : line)).join('\n');
 

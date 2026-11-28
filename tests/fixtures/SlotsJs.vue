@@ -19,6 +19,11 @@ function more() {
       <p>{{ footer.count }} fruits, last {{ footer.last ? footer.last.name : 'none' }}</p>
     </template>
   </ItemsJs>
+  <ItemsJs :items="fruits">
+    <template #item="{ item: { name }, index: at = 0, ...rest }">
+      <i>{{ at }}-{{ name }}-{{ "['" + Object.keys(rest).sort().join("', '") + "']" }}</i>
+    </template>
+  </ItemsJs>
   <button class="more" @click="more">more</button>
   <button class="louder" @click="suffix += '!'">louder</button>
 </template>
