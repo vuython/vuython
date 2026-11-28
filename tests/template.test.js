@@ -112,4 +112,12 @@ describe('a template of Python', () => {
         // `{% if xs %}` is on the 8th line of the `.vue`.
         expect(python.split('\n').findIndex((line) => line.includes('_vy_truth(_vy_unref(xs))')) + 1).toBe(8);
     });
+
+    it('keeps each line of the .vue past tags of Jinja on several lines', () => {
+        const tags = '{% if xs\n   and xs[0] %}<p>a</p>{% elif\n   xs %}<p>b</p>{% else\n%}<p>c</p>{% endif\n%}{% for x\n   in xs %}<b>{{ x }}</b>{% else\n%}<i>none</i>{% endfor\n%}<p>{{ xs[0] + 1 }}</p>';
+        const { python, lines } = vueOf(component(tags), 'Shelf.vue');
+
+        // `{{ xs[0] + 1 }}` is on the 13th line of the `.vue`, which its error names.
+        expect(lines[python.split('\n').findIndex((line) => line.includes('[0] + 1'))]).toBe(13);
+    });
 });

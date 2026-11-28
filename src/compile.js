@@ -623,6 +623,10 @@ function hoistKey(body) {
     return { key: (found[1] ?? found[2]).replace(/&quot;/g, '"'), rest: body.slice(0, start) + head.replace(found[0], '') + body.slice(at) };
 }
 
+// The lines of a Jinja tag its Vue form leaves out, written after it, so that
+// what follows keeps its line of the `.vue`.
+const kept = (lines = '', written = '') => '\n'.repeat(Math.max(0, lines.length - (written.match(/\n/g)?.length ?? 0)));
+
 // What a template of Python says, written in Vue's: a loop and a condition on
 // a `<template>` of their own, a value shown in an attribute the attribute's
 // value, Python's text of each piece joined.
@@ -637,14 +641,21 @@ const vueSyntax = (nodes) =>
             if (node.kind === 'for') {
                 const { key, rest } = hoistKey(vueSyntax(node.children));
                 const each = node.loop ? `[${node.target}, loop] in _vy_loops(${node.iter})` : `${node.target} in ${node.iter}`;
-                const loop = `<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>${rest}</template>`;
+                const opening = `<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>`;
+                const loop = `${opening}${kept(node.lines, opening)}${rest}</template>`;
 
-                // Jinja's `{% else %}` of a loop, shown when it walks nothing.
-                return node.empty ? `${loop}<template ${attribute('v-if', `not _vy_each(${node.iter})`)}>${vueSyntax(node.empty)}</template>` : loop;
+                // Jinja's `{% else %}` of a loop, shown when it walks nothing,
+                // its values written again on one line.
+                if (!node.empty) return `${loop}${kept(node.endLines)}`;
+                return `${loop}<template ${attribute('v-if', `not _vy_each(${node.iter.replace(/\n/g, ' ')})`)}>${kept(node.emptyLines)}${vueSyntax(node.empty)}</template>${kept(node.endLines)}`;
             }
-            return node.branches
-                .map((branch, n) => `<template ${n === 0 ? attribute('v-if', branch.test) : branch.test === null ? 'v-else' : attribute('v-else-if', branch.test)}>${vueSyntax(branch.children)}</template>`)
-                .join('');
+            const branches = node.branches.map((branch, n) => {
+                const opening = `<template ${n === 0 ? attribute('v-if', branch.test) : branch.test === null ? 'v-else' : attribute('v-else-if', branch.test)}>`;
+
+                return `${opening}${kept(branch.lines, opening)}${vueSyntax(branch.children)}</template>`;
+            });
+
+            return `${branches.join('')}${kept(node.endLines)}`;
         })
         .join('');
 
