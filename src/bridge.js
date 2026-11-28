@@ -351,6 +351,7 @@ const api = {
     // Vue's own, for what is not a list or a dict of Python's, which `vue.py`
     // views itself.
     _is_raw: skipped,
+    _reactive: (value) => Vue.reactive(value),
     _readonly: (value) => Vue.readonly(value),
     _shallow_reactive: (value) => Vue.shallowReactive(value),
     _shallow_readonly: (value) => Vue.shallowReadonly(value),

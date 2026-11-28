@@ -48,6 +48,7 @@ from _vue import (
     mark_raw,
     inspect,
     _is_raw,
+    _reactive,
     _readonly,
     _shallow_reactive,
     _shallow_readonly,
@@ -305,10 +306,10 @@ _CONTAINERS = (list, dict)
 def reactive(target):
     """Vue's reactive() of a list or a dict: the container, followed, through
     the same view at each call; a view, and what mark_raw() marked, as it is, as
-    Vue hands them back."""
+    Vue hands them back; Vue's own of anything else."""
     if isinstance(target, _Reactive) or _is_raw(target):
         return target
-    return _view(target) if isinstance(target, _CONTAINERS) else _Reactive(target)
+    return _view(target) if isinstance(target, _CONTAINERS) else _reactive(target)
 
 
 def shallow_reactive(target):

@@ -421,6 +421,16 @@ first_time = computed(lambda previous: "none" if previous is None else previous)
 
 def raise_level():
     level.value = 4
+
+
+raw_js = js.Object.new()
+raw_js.label = "pear"
+js_state = reactive(raw_js)
+js_same = js_state is reactive(raw_js)
+
+
+def js_change():
+    js_state["label"] = "apple"
 </script>
 
 <template>
@@ -473,4 +483,6 @@ def raise_level():
   <button @click="write_through">write through</button>
   <p class="previous">{{ kept_level }} {{ kept_writable }} {{ first_time }}</p>
   <button @click="raise_level">raise level</button>
+  <p class="js-state">{{ js_same }} {{ js_state["label"] }} {{ js_state.label }} {{ is_reactive(js_state) }}</p>
+  <button @click="js_change">js change</button>
 </template>

@@ -339,6 +339,15 @@ const firstTime = computed((previous) => (previous === undefined ? 'none' : prev
 function raiseLevel() {
   level.value = 4
 }
+
+const rawJs = {}
+rawJs.label = 'pear'
+const jsState = reactive(rawJs)
+const jsSame = jsState === reactive(rawJs)
+
+function jsChange() {
+  jsState.label = 'apple'
+}
 </script>
 
 <template>
@@ -391,4 +400,6 @@ function raiseLevel() {
   <button @click="writeThrough">write through</button>
   <p class="previous">{{ keptLevel }} {{ keptWritable }} {{ firstTime }}</p>
   <button @click="raiseLevel">raise level</button>
+  <p class="js-state">{{ jsSame ? 'True' : 'False' }} {{ jsState.label }} {{ jsState.label }} {{ isReactive(jsState) ? 'True' : 'False' }}</p>
+  <button @click="jsChange">js change</button>
 </template>
