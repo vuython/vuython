@@ -309,9 +309,9 @@ def is_proxy(value):
 
 def watch(source, callback, **options):
     """Vue's watch(); of a view of reactive(), as Vue watches a reactive object:
-    each change inside it, down to the levels deep=2 says, or, shallow, deep=0
-    or deep=False, of the container alone, the view itself handed to the
-    callback."""
+    each change inside it, down to the levels deep=2 says, or, deep=0,
+    deep=False or shallow with no deep given, of the container alone, the view
+    itself handed to the callback."""
     return _watch(_sourced(source, options.get("deep")), callback, **options)
 
 
@@ -321,7 +321,7 @@ def _sourced(source, deep):
     depth = deep if type(deep) is int else float("inf")
     if not isinstance(source, _Reactive):
         return _walked(source, depth) if deep and (is_ref(source) or callable(source)) else source
-    alone = isinstance(source, (_Shallow, _ShallowReadonly)) or deep is False or depth == 0
+    alone = deep is False or depth == 0 or (deep is None and isinstance(source, (_Shallow, _ShallowReadonly)))
     return _watched(source, source._read if alone else lambda: _walk(source, {}, depth))
 
 

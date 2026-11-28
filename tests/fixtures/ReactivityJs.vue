@@ -177,6 +177,25 @@ const same = [
   shallowReactive(shared) === shallowReactive(shared), shallowReadonly(shared) === shallowReadonly(shared),
   readonly(shared) !== readonly(reactive(shared)), shallowReactive(shared) !== reactive(shared)
 ]
+const kept = reactive({ value: 0 })
+const holds = shallowReactive({ kept })
+const held = ref(0)
+const heldTwo = ref(0)
+const heldGot = ref(0)
+
+watch(holds, () => {
+  held.value += 1
+}, { deep: true })
+watch(holds, () => {
+  heldTwo.value += 1
+}, { deep: 2 })
+watch(() => holds, () => {
+  heldGot.value += 1
+}, { deep: true })
+
+function keptChange() {
+  kept.value += 1
+}
 </script>
 
 <template>
@@ -210,4 +229,6 @@ const same = [
   <p class="paths">{{ longCount }}/{{ shortCount }}</p>
   <button @click="nearChange">near change</button>
   <p class="same">{{ same.map((one) => (one ? 'True' : 'False')).join(', ') }}</p>
+  <p class="held">{{ held }}/{{ heldTwo }}/{{ heldGot }}</p>
+  <button @click="keptChange">kept change</button>
 </template>

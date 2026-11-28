@@ -209,6 +209,32 @@ same = [
     shallow_reactive(shared) is shallow_reactive(shared), shallow_readonly(shared) is shallow_readonly(shared),
     readonly(shared) is not readonly(reactive(shared)), shallow_reactive(shared) is not reactive(shared),
 ]
+kept = reactive({"value": 0})
+holds = shallow_reactive({"kept": kept})
+held = ref(0)
+held_two = ref(0)
+held_got = ref(0)
+
+
+def on_held(*_):
+    held.value += 1
+
+
+def on_held_two(*_):
+    held_two.value += 1
+
+
+def on_held_got(*_):
+    held_got.value += 1
+
+
+watch(holds, on_held, deep=True)
+watch(holds, on_held_two, deep=2)
+watch(lambda: holds, on_held_got, deep=True)
+
+
+def kept_change():
+    kept["value"] += 1
 </script>
 
 <template>
@@ -242,4 +268,6 @@ same = [
   <p class="paths">{{ long_count }}/{{ short_count }}</p>
   <button @click="near_change">near change</button>
   <p class="same">{{ ', '.join(str(one) for one in same) }}</p>
+  <p class="held">{{ held }}/{{ held_two }}/{{ held_got }}</p>
+  <button @click="kept_change">kept change</button>
 </template>
