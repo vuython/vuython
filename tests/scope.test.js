@@ -9,6 +9,7 @@ import { expect, it } from 'vitest';
 
 import 'vuython/bridge';
 import Clicked from './fixtures/Clicked.vue';
+import Held from './fixtures/Held.vue';
 import Owner from './fixtures/Owner.vue';
 import Stocked from './fixtures/Stocked.vue';
 import Watcher from './fixtures/Watcher.vue';
@@ -91,6 +92,20 @@ it("wakes none of a view's other readers when one of them unmounts", async () =>
     await nextTick();
     expect([watcher.root.textContent, updates.length]).toEqual(['2 1 1', 1]);
     watcher.app.unmount();
+});
+
+it('reads a view at the call of a method taken off it, as Vue reads at the call of its own, and nothing at the call of one that changes it', () => {
+    void Held;
+    const { state, captured, log, runs } = $B.imported.held;
+    const shown = () => $B.builtins.repr(captured.value);
+
+    expect(shown()).toBe("['pear', 2, 2, 2, 2, 1]");
+    $B.$setitem(state, 'label', 'apple');
+    $B.$setitem(state, 'more', 0);
+    append($B.$getitem(state, 'tags'), 'a');
+    expect(shown()).toBe("['apple', 3, 3, 3, 3, 2]");
+    append(log, 0);
+    expect(runs.length).toBe(1);
 });
 
 it("hands back get's default of a key a dict holds not as the caller handed it, as the dict does, and what it holds through the view", () => {

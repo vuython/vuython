@@ -141,8 +141,8 @@ class _Reactive:
         return _view(value)
 
     def __getattr__(self, name):
-        found = getattr(self._whole() if name in _WHOLE else self._read(), name)
-        return _handing(self, name, found) if name in _HANDS else found
+        found = getattr(self._target, name)
+        return found if name in _WRITES else _reading(self, name)
 
     def __getitem__(self, key):
         return self._held(self._read()[key])
@@ -172,34 +172,39 @@ class _Reactive:
         return repr(self._whole())
 
 
-# The methods of a container that hand back what it holds, each read through
-# the view as an item is: `get`, and the copy, the values and the items. And
-# those that compare what it holds, read all of.
-_HANDS = {"get", "copy", "values", "items"}
+# The methods of a container that compare what it holds, read all of.
 _WHOLE = {"count", "index"}
 
 # What a dict hands back for a key it holds not, told from any value it holds.
 _ABSENT = object()
 
 
-def _handing(view, name, found):
+def _reading(view, name):
+    """A method that reads a container, which reads the view at its call, as
+    Vue's own methods of a reactive object do, wherever it was taken off it;
+    what it hands back of what the container holds read through the view as an
+    item is: `get`, and the copy, the values and the items. The default `get`
+    is handed, for a key the dict holds not, as it is, as the dict hands it
+    back."""
     held = view._held
-    if name == "get":
-        # The default handed, for a key the dict holds not, as it is, as the
-        # dict hands it back.
-        def get(*args):
-            if len(args) == 2:
-                one = found(args[0], _ABSENT)
-                return args[1] if one is _ABSENT else held(one)
-            return held(found(*args))
+    read = view._whole if name in _WHOLE else view._read
 
-        return get
-    if name == "values":
-        return lambda: [held(one) for one in found()]
-    if name == "items":
-        return lambda: [(key, held(one)) for key, one in found()]
-    raw = view._read()
-    return lambda: {key: held(one) for key, one in raw.items()} if isinstance(raw, dict) else [held(one) for one in raw]
+    def method(*args, **kwargs):
+        if name == "get" and len(args) == 2 and not kwargs:
+            found = read().get(args[0], _ABSENT)
+            return args[1] if found is _ABSENT else held(found)
+        found = getattr(read(), name)(*args, **kwargs)
+        if name == "get":
+            return held(found)
+        if name == "values":
+            return [held(one) for one in found]
+        if name == "items":
+            return [(key, held(one)) for key, one in found]
+        if name == "copy":
+            return {key: held(one) for key, one in found.items()} if isinstance(found, dict) else [held(one) for one in found]
+        return found
+
+    return method
 
 
 class _Shallow(_Reactive):
@@ -209,8 +214,9 @@ class _Shallow(_Reactive):
         return value
 
 
-# The methods that change a list or a dict, which a readonly() view ignores, as
-# Vue's readonly collections ignore theirs.
+# The methods that change a list or a dict, which read nothing of the view, as
+# Vue's own read nothing, and which a readonly() view ignores, as Vue's
+# readonly collections ignore theirs.
 _WRITES = {"append", "extend", "insert", "remove", "pop", "popitem", "clear", "sort", "reverse", "update", "setdefault"}
 
 
