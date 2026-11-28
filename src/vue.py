@@ -168,7 +168,7 @@ class _Reactive:
         found = self._read()[key]
         # A slice a list of its own, each item read through the view, as
         # Vue's slice() of a reactive array reads each.
-        return [self._held(one) for one in found] if _is_slice(key) else self._held(found)
+        return [self._held(one) for one in found] if _is_slice(key, self) else self._held(found)
 
     def __setitem__(self, key, value):
         held = _put(self._target, key, value)

@@ -1,4 +1,4 @@
-from vue import computed, is_reactive, reactive, watch_effect
+from vue import computed, is_reactive, reactive, to_raw, watch_effect
 
 state = reactive({"label": "pear", "tags": ["a"]})
 get = state.get
@@ -27,3 +27,12 @@ handed = [
     is_reactive(reactive({"k": {"n": 1}}).pop("k")),
     is_reactive(reactive({"k": {"n": 1}}).popitem()[1]),
 ]
+
+
+def by_slice():
+    key = slice(0, 3)
+    raw = {key: 7}
+    keyed = reactive(raw)
+    child = reactive({"n": 1})
+    keyed[slice(1, 2)] = [child]
+    return [raw[key], keyed[key], to_raw(keyed)[slice(1, 2)][0] is child]

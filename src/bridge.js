@@ -415,13 +415,14 @@ const api = {
     _traverse(value, depth) {
         if (ownObject(value)) traverse(value, Number(depth));
     },
-    _is_slice: (value) => $B.get_class(value) === _b_.slice,
+    // A slice of a list a view follows; a dict's key of that class is a key.
+    _is_slice: (value, view) => $B.get_class(value) === _b_.slice && Array.isArray(VIEWS.get(view)),
     // A value written into a container, as a view of reactive() stores it;
     // over a ref a dict holds, if it is no ref, not written, the ref handed
     // back to be written through, as Vue's reactive object writes it. None
     // once written.
     _put(target, key, value) {
-        if (typeof key === 'object' && $B.get_class(key) === _b_.slice) {
+        if (typeof key === 'object' && Array.isArray(target) && $B.get_class(key) === _b_.slice) {
             // `rows[:] = [child]`, each item stored as `append` stores it,
             // as Vue's splice() stores each.
             value = _b_.list.$factory(value);

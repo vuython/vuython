@@ -127,13 +127,19 @@ it("hands back pop's default of a key a dict holds not as the caller handed it, 
     expect([...popped()]).toEqual([true, true]);
 });
 
+it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {
+    expect([...iterated()]).toEqual([true, 'apple', true, true, 'apple', true]);
+});
+
 // What CPython's list holds after the same writes.
 it('extends a list through its view item by item, as CPython does, what came before an error kept, the list itself at once', () => {
     expect([...extended()]).toEqual(['[1, 7]', '[1, 1]']);
 });
 
-it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {
-    expect([...iterated()]).toEqual([true, 'apple', true, true, 'apple', true]);
+it("reads and writes a dict's key of the class slice as a key, as the dict does", () => {
+    const { by_slice } = $B.imported.held;
+
+    expect($B.builtins.repr($B.$call(by_slice))).toBe('[7, 7, True]');
 });
 
 it("wakes no reader of a list a view is in when the view's repr or an == reads it for the first time, a read changing nothing", () => {
