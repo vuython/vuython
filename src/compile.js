@@ -681,12 +681,12 @@ const vueSyntax = (nodes) =>
             if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text(${one.code})` : pyString(decoded(one.text)))).join(' + '));
             if (node.kind === 'for') {
                 // Jinja's `{% else %}` of a loop, shown when it walks nothing:
-                // the values read once for both, as Jinja reads them, held by
-                // a loop of one turn around them.
+                // the values read once for both and walked once, as Jinja
+                // walks them, held by a loop of one turn around them.
                 const values = node.empty ? '_vy_values' : node.iter;
                 const { key, rest } = hoistKey(vueSyntax(node.children));
                 const each = node.loop ? `[${node.target}, loop] in _vy_loops(${values})` : `${node.target} in ${values}`;
-                const held = node.empty ? `<template ${attribute('v-for', `_vy_values in [${node.iter}]`)}>` : '';
+                const held = node.empty ? `<template ${attribute('v-for', `_vy_values in [_vy_each(${node.iter})]`)}>` : '';
                 const opening = `${held}<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>`;
                 const loop = `${opening}${kept(node.lines, opening)}${rest}</template>`;
 

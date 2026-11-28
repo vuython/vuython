@@ -108,13 +108,14 @@ it("renders each of Jinja's forms as Jinja does", async () => {
     app.unmount();
 });
 
-it("calls a loop's values once, for its else too, as Jinja does", async () => {
+it("calls a loop's values once, for its else too, and walks them once, as Jinja does", async () => {
     const root = document.createElement('div');
     const app = createApp(Called);
 
     app.mount(root);
     await nextTick();
-    // Jinja's render of `produce()`, `["pear"]` at its first call, `[]` after.
-    expect(html(root.querySelector('section'))).toBe(jinja('<span>pear</span>'));
+    // Jinja's render of `produce()`, `["pear"]` at its first call, `[]` after,
+    // and of `rows`, whose `__iter__` hands the same at its first call.
+    expect([...root.querySelectorAll('section')].map(html)).toEqual([jinja('<span>pear</span>'), jinja('<span>pear</span>')]);
     app.unmount();
 });
