@@ -68,6 +68,8 @@ const bindingOf = (name, kind) => (JS_RESERVED.has(name) ? `vuython${kind}_${nam
 
 // Vue's template nodes and props, by number.
 const ELEMENT = 1;
+const TEXT = 2;
+const COMMENT = 3;
 const INTERPOLATION = 5;
 const ATTRIBUTE = 6;
 const DIRECTIVE = 7;
@@ -677,28 +679,22 @@ function eventNames(code, source, line) {
 }
 
 // The key a loop's first element is given, `<li :key="id(x)">`, which Vue
-// takes on the `<template>` that loops; the comments before it passed. Written
-// as HTML writes an attribute, spaces around its `=`, its value quoted or not.
+// takes on the `<template>` that loops: read off the element as Vue's parser
+// reads it, past the comments before it, its value as the page reads it,
+// `:key` alone the name `key`, as Vue's; its lines kept.
 function hoistKey(body) {
-    let start = body.search(/\S/);
-
-    while (start >= 0 && body.startsWith('<!--', start)) {
-        const close = body.indexOf('-->', start + 4);
-        const next = close < 0 ? -1 : body.slice(close + 3).search(/\S/);
-
-        start = next < 0 ? -1 : close + 3 + next;
-    }
-    if (start < 0 || body[start] !== '<') return { key: null, rest: body };
-
-    let at = start + 1;
-
-    while (at < body.length && body[at] !== '>') at = body[at] === '"' || body[at] === "'" ? body.indexOf(body[at], at + 1) + 1 || body.length : at + 1;
-
-    const head = body.slice(start, at);
-    const found = head.match(/\s(?::|v-bind:)key\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/);
+    const at = '<template>'.length;
+    const first = parseSfc(`<template>${body}</template>`).descriptor.template.ast.children.find((one) => one.type !== COMMENT && !(one.type === TEXT && !one.content.trim()));
+    const found = first?.type === ELEMENT ? first.props.find((one) => one.type === DIRECTIVE && one.name === 'bind' && one.arg?.isStatic && one.arg.content === 'key') : undefined;
 
     if (!found) return { key: null, rest: body };
-    return { key: decoded(found[1] ?? found[2] ?? found[3]), rest: body.slice(0, start) + head.replace(found[0], '') + body.slice(at) };
+
+    const to = found.loc.end.offset - at;
+    let from = found.loc.start.offset - at;
+
+    while (/\s/.test(body[from - 1])) from -= 1;
+
+    return { key: found.exp?.content ?? 'key', rest: body.slice(0, from) + '\n'.repeat(body.slice(from, to).split('\n').length - 1) + body.slice(to) };
 }
 
 // The lines of a Jinja tag its Vue form leaves out, written after it, so that
