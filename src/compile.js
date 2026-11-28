@@ -566,11 +566,16 @@ function templateFunctions(template, script, source) {
 
                 edits.push({ from: prop.arg.loc.start.offset - start + 1, to: prop.arg.loc.end.offset - start - 1, text: call.replace(/, /g, ',') });
             }
-            if (prop.type !== DIRECTIVE || !prop.exp || prop.name === 'for' || prop.name === 'slot') continue;
+            // `:label`, Vue's shorthand of `:label="label"`: the name of Python's
+            // it stands for, `:data-kind` of `data_kind`, read as that value.
+            const short = prop.type === DIRECTIVE && prop.name === 'bind' && prop.arg?.isStatic && !prop.exp;
 
-            const at = { from: prop.exp.loc.start.offset - start, to: prop.exp.loc.end.offset - start };
-            const code = prop.exp.content;
-            const line = prop.exp.loc.start.line;
+            if (prop.type !== DIRECTIVE || (!prop.exp && !short) || prop.name === 'for' || prop.name === 'slot') continue;
+
+            const close = prop.loc.end.offset - start;
+            const at = short ? { from: close, to: close } : { from: prop.exp.loc.start.offset - start, to: prop.exp.loc.end.offset - start };
+            const code = short ? prop.arg.content.replace(/-/g, '_') : prop.exp.content;
+            const line = short ? prop.loc.start.line : prop.exp.loc.start.line;
 
             if (prop.name === 'on' && !prop.arg) {
                 // `v-on="listeners"`: a dict of events and their handlers.
@@ -584,8 +589,9 @@ function templateFunctions(template, script, source) {
                 // prop as Python holds it, the same object, which the child
                 // follows.
                 const plain = !component || ['class', 'style'].includes(prop.arg?.content);
+                const call = make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : '', line });
 
-                edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: plain ? '_vy_plain' : '', line }) });
+                edits.push({ ...at, text: short ? `="${call}"` : call });
             } else if (['if', 'else-if', 'show'].includes(prop.name)) {
                 edits.push({ ...at, text: make({ kind: 'value', code, scope: inner, wrap: '_vy_truth', line }) });
             } else if (['html', 'text'].includes(prop.name)) {

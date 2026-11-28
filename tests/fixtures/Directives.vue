@@ -40,6 +40,14 @@ def pick(event):
 
 handlers = {"pick": pick}
 boxes = [{"go": pick}]
+items = [{"id": 3, "name": "kiwi"}]
+title = ref("plain")
+data_kind = ref("short")
+
+
+def renote():
+    title.value = "changed"
+    data_kind.value = "long"
 </script>
 
 <template>
@@ -49,6 +57,9 @@ boxes = [{"go": pick}]
   <button class="many" v-on="many">{{ told }}</button>
   <button class="indexed" @click="handlers['pick']">{{ picked }}</button>
   <button class="nested" @click="boxes[0]['go']">{{ picked }}</button>
+  <Items :items></Items>
+  <span class="short" :title :data-kind>{{ title }}</span>
+  <button class="renote" @click="renote">renote</button>
   <span v-bind="attributes">bound</span>
   <Items v-bind="listed"></Items>
   <component :is="Panel"></component>
