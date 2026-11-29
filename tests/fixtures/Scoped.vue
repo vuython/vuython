@@ -47,4 +47,14 @@ go()"
     >
         Defaulted
     </button>
+    <button
+        class="excepted"
+        @click="try:
+    raise ValueError
+except ValueError as field:
+    field = 'inside'
+    record(field)"
+    >
+        Excepted
+    </button>
 </template>

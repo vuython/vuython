@@ -224,8 +224,9 @@ function ownNames(node) {
 // comprehension or in what the scope evaluates of a function, a lambda or a
 // class (`definedAround`), but not a function's, a class's or a
 // comprehension's own. A target's names only, not the object an attribute or
-// an item is set on.
-function boundNames(node, names = new Set()) {
+// an item is set on. Not, `writes` false, what a handler writes in the setup:
+// an assignment's, a `for`'s, a `with`'s and a `del`'s.
+function boundNames(node, names = new Set(), writes = true) {
     const target = (one) => {
         if (is(one, 'Name')) names.add(one.id);
         else if (is(one, 'Tuple', 'List')) one.elts.forEach(target);
@@ -233,25 +234,26 @@ function boundNames(node, names = new Set()) {
     };
 
     if (Array.isArray(node)) {
-        for (const one of node) boundNames(one, names);
+        for (const one of node) boundNames(one, names, writes);
         return names;
     }
     if (!node || typeof node !== 'object' || !isNode(node)) return names;
     if (is(node, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef', 'Lambda')) {
         if (!is(node, 'Lambda')) names.add(node.name);
-        return boundNames(definedAround(node), names);
+        return boundNames(definedAround(node), names, writes);
     }
     if (is(node, 'ListComp', 'SetComp', 'DictComp', 'GeneratorExp')) {
         walruses(node).forEach(target);
         return names;
     }
-    if (is(node, 'Assign', 'Delete')) node.targets.forEach(target);
-    if (is(node, 'AugAssign', 'AnnAssign', 'For', 'AsyncFor', 'NamedExpr')) target(node.target);
-    if (is(node, 'withitem') && node.optional_vars) target(node.optional_vars);
+    if (writes && is(node, 'Assign', 'Delete')) node.targets.forEach(target);
+    if (writes && is(node, 'AugAssign', 'AnnAssign', 'For', 'AsyncFor')) target(node.target);
+    if (writes && is(node, 'withitem') && node.optional_vars) target(node.optional_vars);
+    if (is(node, 'NamedExpr')) target(node.target);
     if (is(node, 'ExceptHandler', 'MatchAs', 'MatchStar') && node.name) names.add(node.name);
     if (is(node, 'MatchMapping') && node.rest) names.add(node.rest);
     if (is(node, 'Import', 'ImportFrom')) for (const one of node.names) if (one.name !== '*') names.add(one.asname ?? one.name.split('.')[0]);
-    for (const key of Object.keys(node)) if (key !== 'ctx') boundNames(node[key], names);
+    for (const key of Object.keys(node)) if (key !== 'ctx') boundNames(node[key], names, writes);
     return names;
 }
 
@@ -563,11 +565,15 @@ function templateFunctions(template, script, source) {
         const fixes = [];
         const nonlocal = new Set();
 
-        // A walrus binds in the function, one in a lambda or a function of its
-        // own there; a comprehension's targets and a lambda's parameters are
-        // their own, the same names outside them the setup's still: `amount +
-        // sum(amount for amount in xs)`.
-        for (const one of walruses(tree.body[0].body)) own.add(one.id);
+        // What the handler binds of its own, in the whole of it, as a
+        // function's scope binds a name once: a walrus's, one in a lambda or
+        // a function of its own there aside; an `except`'s, an import's, a
+        // `match`'s, a `def`'s and a `class`'s, as JavaScript's `catch` binds
+        // its own; not an assignment's, a `for`'s, a `with`'s nor a `del`'s,
+        // which write the setup's. A comprehension's targets and a lambda's
+        // parameters are their own, the same names outside them the setup's
+        // still: `amount + sum(amount for amount in xs)`.
+        boundNames(tree.body[0].body, own, false);
 
         const named = (node, shadowed) => {
             if (own.has(node.id) || shadowed.has(node.id)) return;

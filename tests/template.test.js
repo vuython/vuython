@@ -165,6 +165,18 @@ describe('a template of Python', () => {
         app.unmount();
     });
 
+    it("binds the name an except gives in the handler, the whole of it, as Python binds one in a function, the setup's left as it is", async () => {
+        const root = document.createElement('div');
+        const app = createApp(Scoped);
+
+        app.mount(root);
+        await nextTick();
+        root.querySelector('button.excepted').click();
+        await nextTick();
+        expect(root.querySelector('p').textContent).toBe('pear:0:inside');
+        app.unmount();
+    });
+
     it("writes a name of the setup's in a method under nonlocal, its class's own left as it is, as Python skips a class's scope", () => {
         const { python } = vueOf(component('<button @click="class Box:\n    xs = 1\n\n    def put(self):\n        nonlocal xs\n        xs = 2">x</button>'), 'Shelf.vue');
 
