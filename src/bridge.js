@@ -3,7 +3,7 @@
 // `_vue`, which `vue.py` hands on, and the helpers the template's functions
 // call, as `_vuython`.
 import * as Vue from 'vue';
-import { arityNow, declared, host as runtime, lent, registerModule, ownedByJavascript, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, viewOf, writeAttr, MARKS, NONE } from 'bryntime';
+import { arityNow, declared, host as runtime, lent, registerModule, ownedByJavascript, pyArg, pyError, pyExport, pyHandler, pyStr, pyEntries, pyData, plainData, readAttr, scheduleAsync, track, trackOwns, mark, unsubscribe, viewOf, writeAttr, MARKS, NONE } from 'bryntime';
 import { host as brylters, helpers } from 'brylters';
 
 export { withNamespace, pyError, jsCall, pythonModule } from 'bryntime';
@@ -64,8 +64,9 @@ function keywordsOf(args) {
 
 // `ref(value)`: Vue's ref of a Python value, which Bryntime follows, so that a
 // change in place, `items.value.append(x)`, is a change of the ref, as Vue's
-// own reactive arrays and objects are. What Vue writes in it, the array a
-// `v-model` of checkboxes makes, is Python's again, a list.
+// own reactive arrays and objects are. What it is written held as JavaScript
+// hands Python a value (`pyArg`): what crossed for a Python object that
+// object again, an object of JavaScript's own as it is, as at its making.
 // Its subscriptions are given back when the scope it was made in ends, the
 // component's: a value that outlives the component, a store's, keeps none.
 // A value `mark_raw()` marked followed only as the ref's, as Vue's own ref,
@@ -95,7 +96,7 @@ function ref(value = NONE) {
             // the proxy the ref handed of it, is the one it holds.
             set(next) {
                 if (Object.is(Vue.toRaw(next), held)) return;
-                next = python(next);
+                next = Vue.toRaw(pyArg(next));
                 if (Object.is(next, held)) return;
                 held = next;
                 handed = vueValue(toReactive(held));
@@ -135,7 +136,7 @@ function computed(fn) {
     const made = $B.is_dict(fn) ? Object.fromEntries(pyEntries(fn)) : null;
     const getter = (get) => (previous) => vueValue(given(0, get, pyValue(previous)));
     const inner = made
-        ? Vue.computed({ get: getter(made.get), set: (next) => call(made.set, python(next)) })
+        ? Vue.computed({ get: getter(made.get), set: (next) => call(made.set, pyArg(next)) })
         : Vue.computed(getter(fn));
     const follow = follower();
     const outer = Vue.customRef(() => ({
@@ -340,7 +341,7 @@ const customRef = (factory) =>
     Vue.customRef((track, trigger) => {
         const made = Object.fromEntries(pyEntries(call(factory, track, trigger)));
 
-        return { get: () => vueValue(call(made.get)), set: (next) => call(made.set, python(next)) };
+        return { get: () => vueValue(call(made.get)), set: (next) => call(made.set, pyArg(next)) };
     });
 
 const api = {

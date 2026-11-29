@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import 'vuython/bridge';
 import Doors from './fixtures/Doors.vue';
-import { called, crossings, kept, nones, refs, read_by_python, scopes, unref_of, watched } from './fixtures/doors.py';
+import { called, crossings, kept, nones, refs, read_by_python, scopes, stored, unref_of, watched } from './fixtures/doors.py';
 
 it('hands JavaScript None as undefined, the value of a ref, a shallow_ref, a computed and a custom_ref, which Python reads None', () => {
     expect([...refs].map((one) => one.value)).toEqual([undefined, undefined, undefined, undefined]);
@@ -53,6 +53,10 @@ it('injects with no default as Vue does, warning that nothing provides the key',
     expect(warned.mock.calls.map((one) => String(one[0])).some((one) => one.includes('injection "absent" not found'))).toBe(true);
     app.unmount();
     warned.mockRestore();
+});
+
+it("keeps an object of JavaScript's Python writes into a ref, a computed or a custom ref as it is, as Vue's ref keeps one", () => {
+    expect([...stored()]).toEqual([true, true, true, true, true]);
 });
 
 it('leaves a value of Python that is not a list or a dict as it is, made reactive or readonly, with Vue\'s warning, as Vue leaves one it cannot make so', () => {

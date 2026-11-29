@@ -1,7 +1,7 @@
 from vue import ref, shallow_ref, computed, custom_ref, unref, watch, reactive, readonly, shallow_reactive, shallow_readonly, effect_scope, mark_raw
 from vue import inject, is_ref, on_mounted, on_scope_dispose, use_model
 from _brylters import to_json
-from _vue import _is_raw
+from _vue import _is_raw, _is_reactive, _to_raw
 
 refs = [
     ref(None),
@@ -66,6 +66,22 @@ def nones():
 
 class Box:
     pass
+
+
+def stored():
+    """An object of JavaScript's written into a ref, a writable computed and a
+    custom ref from Python: kept as it is, as at a ref's making, as Vue's ref
+    keeps one, the ref handing Vue's proxy of it."""
+    one = js.JSON.parse('{"k": 5}')
+    held = ref(None)
+    held.value = one
+    made = ref(one)
+    seen = []
+    through = computed({"get": lambda: None, "set": lambda value: seen.append(value)})
+    through.value = one
+    custom = custom_ref(lambda track, trigger: {"get": lambda: None, "set": lambda value: seen.append(value)})
+    custom.value = one
+    return [_to_raw(held.value) is one, _is_reactive(held.value), _to_raw(made.value) is one, seen[0] is one, seen[1] is one]
 
 
 def kept():
