@@ -141,7 +141,7 @@ class _Reactive:
         object.__setattr__(self, "_wholly", _follow_whole(target))
         # So its methods that store, kept on the view of reactive(), which
         # follows the same container all along.
-        if type(self) is _Reactive:
+        if self._genre is _Reactive:
             for name in _STORES:
                 found = getattr(target, name, None)
                 if found is not None:
@@ -149,7 +149,7 @@ class _Reactive:
         # Followed by its own reads: what a ref, a computed or a prop holds of
         # it, and a deep watcher of Vue's, goes no further, as Vue's proxy.
         mark_raw(self)
-        _viewed(self, target, type(self) is _Reactive)
+        _viewed(self, target, self._genre is _Reactive)
 
     def _read(self):
         return self._follows.value
@@ -213,58 +213,21 @@ class _Reactive:
     def __bool__(self):
         return bool(self._read())
 
+    # By the container's own comparison, its answer NotImplemented too.
     def __eq__(self, other):
-        return _compared(self) == _compared(other)
+        return _compared(self).__eq__(_compared(other))
 
     def __lt__(self, other):
-        return _compared(self) < _compared(other)
+        return _compared(self).__lt__(_compared(other))
 
     def __le__(self, other):
-        return _compared(self) <= _compared(other)
+        return _compared(self).__le__(_compared(other))
 
     def __gt__(self, other):
-        return _compared(self) > _compared(other)
+        return _compared(self).__gt__(_compared(other))
 
     def __ge__(self, other):
-        return _compared(self) >= _compared(other)
-
-    # Python's operators of the container, on what the view hands: a new
-    # container of their own; in place, through the view's own writes.
-    def __add__(self, other):
-        return self.copy() + other
-
-    def __radd__(self, other):
-        return other + self.copy()
-
-    def __iadd__(self, other):
-        if not isinstance(self._target, list):
-            return self.copy() + other
-        self.extend(other)
-        return self
-
-    def __mul__(self, other):
-        return self.copy() * other
-
-    def __rmul__(self, other):
-        return other * self.copy()
-
-    def __imul__(self, other):
-        if not isinstance(self._target, list):
-            return self.copy() * other
-        self[:] = self.copy() * other
-        return self
-
-    def __or__(self, other):
-        return self.copy() | other
-
-    def __ror__(self, other):
-        return other | self.copy()
-
-    def __ior__(self, other):
-        if not isinstance(self._target, dict):
-            return self.copy() | other
-        self.update(other)
-        return self
+        return _compared(self).__ge__(_compared(other))
 
     def __repr__(self):
         return repr(self._whole())
@@ -278,6 +241,47 @@ def _compared(value):
     if not isinstance(value, _Reactive):
         return value
     return value.copy() if _hands_other(value) else value._whole()
+
+
+class _ListOperators:
+    """The operators of a list, on what the view hands, the list's own answer,
+    NotImplemented too: a new list; in place, through the view's own writes.
+    And a list's own on the left of a view."""
+
+    def __add__(self, other):
+        return self.copy().__add__(_compared(other))
+
+    def __radd__(self, other):
+        return other.__add__(self.copy()) if isinstance(other, list) else NotImplemented
+
+    def __iadd__(self, other):
+        self.extend(other)
+        return self
+
+    def __mul__(self, other):
+        return self.copy().__mul__(other)
+
+    def __rmul__(self, other):
+        return self.copy().__rmul__(other)
+
+    def __imul__(self, other):
+        self[:] = self.copy() * other
+        return self
+
+
+class _DictOperators:
+    """The operators of a dict, on what the view hands, the dict's own answer,
+    NotImplemented too: a new dict; in place, through the view's own writes."""
+
+    def __or__(self, other):
+        return self.copy().__or__(_compared(other))
+
+    def __ror__(self, other):
+        return self.copy().__ror__(other)
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
 
 
 # The methods of a container that compare what it holds, on what the view
@@ -507,6 +511,16 @@ class _ShallowReadonly(_Readonly):
 
 _CONTAINERS = (list, dict)
 
+# The class of each kind of view of each container, named as the container,
+# as Vue's proxy of an array is an Array: what Python says of a view names
+# it, `unsupported operand type(s) for &: 'list' and 'int'`, and the
+# container's operators on what it hands. `_genre`, its kind.
+_NAMED = {
+    (genre, container): type(container.__name__, (operators, genre), {"__qualname__": container.__name__, "__module__": __name__, "_genre": genre})
+    for genre in (_Reactive, _Shallow, _Readonly, _ShallowReadonly)
+    for container, operators in ((list, _ListOperators), (dict, _DictOperators))
+}
+
 
 def reactive(target):
     """Vue's reactive() of a list or a dict: the container, followed, through
@@ -530,7 +544,7 @@ def readonly(target):
     view that reads as reactive() does and writes nothing; Vue's own of
     anything else."""
     if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
-        return _one(_Readonly, target._target, type(target))
+        return _one(_Readonly, target._target, target._genre)
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
     return _readonly_view(target) if isinstance(target, _CONTAINERS) else _readonly(target)
@@ -540,7 +554,7 @@ def shallow_readonly(target):
     """Vue's shallowReadonly(): the container read-only, what it holds as the
     view it is made of hands it, or as it is."""
     if isinstance(target, _Reactive) and not isinstance(target, _Readonly):
-        return _one(_ShallowReadonly, target._target, type(target))
+        return _one(_ShallowReadonly, target._target, target._genre)
     if isinstance(target, _Readonly) or _is_raw(target):
         return target
     return _one(_ShallowReadonly, target, None) if isinstance(target, _CONTAINERS) else _shallow_readonly(target)
@@ -698,7 +712,7 @@ def _one(kind, target, *args):
         _views.set(target, {})
     kinds = _views.get(target)
     if (kind, args) not in kinds:
-        kinds[kind, args] = kind(target, *args)
+        kinds[kind, args] = _NAMED[kind, dict if isinstance(target, dict) else list](target, *args)
     return kinds[kind, args]
 
 

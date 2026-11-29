@@ -1,10 +1,8 @@
-from vue import reactive, ref, to_raw, is_ref
-
-_View = type(reactive([]))
+from vue import reactive, ref, to_raw, is_proxy, is_ref
 
 
 def plain(value):
-    if isinstance(value, _View):
+    if is_proxy(value):
         return plain(to_raw(value))
     if is_ref(value):
         return plain(value.value)
