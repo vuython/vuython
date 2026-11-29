@@ -64,6 +64,17 @@ def nones():
     return made + [mark_raw(None) is None, _is_raw(None)]
 
 
+class Box:
+    pass
+
+
+def kept():
+    """A value of Python's that is not a list or a dict, made reactive: as it
+    is, as Vue leaves a value it cannot make one."""
+    values = [1.5, (1, 2), {1, 2}, Box()]
+    return [maker(one) is one for maker in (reactive, readonly, shallow_reactive, shallow_readonly) for one in values]
+
+
 def called():
     """What a function of Vue's answers a call Python would refuse, at the
     call, and one of a keyword for a positional argument."""

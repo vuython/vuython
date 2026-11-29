@@ -274,6 +274,16 @@ const source = (value) => {
 const ownObject = (value) => value !== null && typeof value === 'object' && ownedByJavascript(value);
 const toReactive = (value) => (ownObject(value) ? Vue.reactive(value) : value);
 
+// Vue's reactive() and its siblings of an object of JavaScript's own; of any
+// other value, of Python's, None, a number or an instance, the value as it
+// is, with Vue's own warning, as Vue leaves a value it cannot make one, where
+// its proxy of an object of Python's was no value Python could read.
+const madeByVue = (make, kind) => (value) => {
+    if (ownObject(value)) return make(value);
+    Vue.warn(`value cannot be made ${kind}: ${pyStr(value)}`);
+    return value;
+};
+
 // Vue's traverse(), which `vue` does not hand on, as Vue 3.5 writes it: what
 // a deep watcher reads of an object, down to `depth` levels.
 const typeString = (value) => Object.prototype.toString.call(value);
@@ -411,13 +421,12 @@ const api = {
     // None no object Vue marks, undefined to it.
     mark_raw: (value) => (value !== null && value !== NONE && typeof value === 'object' ? Vue.markRaw(value) : value),
     // Vue's own, for what is not a list or a dict of Python's, which `vue.py`
-    // views itself: None as undefined, which Vue warns it cannot make
-    // reactive.
+    // views itself.
     _is_raw: skipped,
-    _reactive: (value) => Vue.reactive(vueValue(value)),
-    _readonly: (value) => Vue.readonly(vueValue(value)),
-    _shallow_reactive: (value) => Vue.shallowReactive(vueValue(value)),
-    _shallow_readonly: (value) => Vue.shallowReadonly(vueValue(value)),
+    _reactive: madeByVue(Vue.reactive, 'reactive'),
+    _readonly: madeByVue(Vue.readonly, 'readonly'),
+    _shallow_reactive: madeByVue(Vue.shallowReactive, 'reactive'),
+    _shallow_readonly: madeByVue(Vue.shallowReadonly, 'readonly'),
     _is_reactive: (value) => Vue.isReactive(value),
     _is_readonly: (value) => Vue.isReadonly(value),
     _is_proxy: (value) => Vue.isProxy(value),
