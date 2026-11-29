@@ -197,8 +197,8 @@ function walruses(node, found = []) {
 // The names a function, a lambda or a class binds of its own, as Python's
 // scope has them: its parameters and what its statements bind, but those it
 // declares nonlocal, which are the scope's around it; and those it declares
-// global, which are the module's.
-function ownNames(node) {
+// global, which are the module's, or, `globals` false, left out too.
+function ownNames(node, globals = true) {
     const declared = { Global: new Set(), Nonlocal: new Set() };
     const parameters = node.args ? [...node.args.posonlyargs, ...node.args.args, ...node.args.kwonlyargs, node.args.vararg, node.args.kwarg].filter(Boolean) : [];
     // A lambda's an expression, which binds a walrus's names.
@@ -213,10 +213,27 @@ function ownNames(node) {
 
     declarations(body);
 
-    const own = new Set([...parameters.map((one) => one.arg), ...boundNames(body), ...declared.Global]);
+    const own = new Set([...parameters.map((one) => one.arg), ...boundNames(body)]);
 
+    for (const name of declared.Global) globals ? own.add(name) : own.delete(name);
     for (const name of declared.Nonlocal) own.delete(name);
     return own;
+}
+
+// Each `global` statement of a function and of the functions in it, with
+// the function that holds it and the functions around that one, the
+// nearest last, a class between them passed over, as `nonlocal` passes one.
+function globalsOf(def, around = [], found = []) {
+    const visit = (node) => {
+        if (Array.isArray(node)) return node.forEach(visit);
+        if (!node || typeof node !== 'object' || !isNode(node)) return;
+        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) return globalsOf(node, [...around, def], found);
+        if (is(node, 'Global')) found.push({ node, def, around });
+        for (const key of Object.keys(node)) if (key !== 'ctx') visit(node[key]);
+    };
+
+    visit(def.body);
+    return found;
 }
 
 // The names statements bind, as Python's scope has them: at any depth of
@@ -362,7 +379,7 @@ function scriptParts(python, source, line) {
         // `global last_time` in a function of the script: the script is one
         // instance's setup, so its names are the setup's, `nonlocal`; a name
         // it imports, which stays the module's, `global` still.
-        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) walk(node.body, (one) => is(one, 'Global') && globals.push(one));
+        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) globalsOf(node, [], globals);
 
         const value = is(node, 'Assign', 'AnnAssign') ? node.value : is(node, 'Expr') ? node.value : null;
 
@@ -415,9 +432,23 @@ function scriptParts(python, source, line) {
         }
     }
 
-    for (const one of globals) {
+    for (const { node: one, def, around } of globals) {
         const own = one.names.filter((name) => bindings.has(name));
         const module = one.names.filter((name) => !bindings.has(name));
+
+        // `nonlocal` stops at the nearest function that binds the name, where
+        // Python's `global` passes over it to the module: refused.
+        for (const name of own) {
+            const between = around.find((outer) => ownNames(outer, false).has(name));
+
+            if (between) {
+                throw new Error(
+                    `vuython — \`global ${name}\` in \`${def.name}()\` cannot reach the setup's \`${name}\` past \`${between.name}()\`, which binds a \`${name}\` of its own: ` +
+                        `the script is one instance's setup, whose names a function writes by \`nonlocal\`, and \`nonlocal\` stops at the nearest. Rename one of the two (${source}:${line + one.lineno - 1})`
+                );
+            }
+        }
+
         const said = [own.length ? `nonlocal ${own.join(', ')}` : '', module.length ? `global ${module.join(', ')}` : ''].filter(Boolean).join('; ');
 
         edits.push({ from: begin(one), to: end(one), text: said });

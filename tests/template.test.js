@@ -38,6 +38,13 @@ describe('a template of Python', () => {
         expect(() => vueOf(component(template), 'Shelf.vue')).toThrow(message);
     });
 
+    it("refuses a global that nonlocal cannot write past a function around it binding the name of its own, where Python's reaches the module", () => {
+        const shelf = '<script setup lang="py">\nfield = "pear"\n\n\ndef change():\n    field = "local"\n\n    def inner():\n        global field\n        field = "apple"\n\n    inner()\n</script>\n\n<template>\n<p>{{ field }}</p>\n</template>\n';
+
+        expect(() => vueOf(shelf, 'Shelf.vue')).toThrow(/`global field` in `inner\(\)` cannot reach the setup's `field` past `change\(\)`.+\(Shelf\.vue:9\)$/);
+        expect(() => vueOf(shelf.replace('    field = "local"\n', '    global field\n'), 'Shelf.vue')).not.toThrow();
+    });
+
     it("refuses a prop's default or check that reads a name of the setup, which runs after it, as Vue does", () => {
         const declaring = (options) => `<script setup lang="py">\ndef guest():\n    return "Guest"\n\n\nprops = define_props({"title": ${options}})\n</script>\n\n<template><p>{{ title }}</p></template>\n`;
 
