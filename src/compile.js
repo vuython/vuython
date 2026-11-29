@@ -113,35 +113,118 @@ function walk(node, visit) {
     for (const key of Object.keys(node)) if (key !== 'ctx') walk(node[key], visit);
 }
 
-// Each name an expression holds, `named` handed it with the names a lambda's
-// parameters and a comprehension's targets bind around it, their own: the
-// same name outside them is another, `amount + sum(amount for amount in xs)`.
-function visitNames(node, shadowed, named) {
-    if (Array.isArray(node)) return node.forEach((one) => visitNames(one, shadowed, named));
+// Each node of a tree with the names of the setup's its statements may write
+// there: those a function, a lambda or a class it defines binds of its own
+// left out (`ownNames`), a class's own past it for a function inside it, as
+// Python skips a class's scope (`functions`).
+function walkWritable(node, names, visit, functions = names) {
+    if (Array.isArray(node)) return node.forEach((one) => walkWritable(one, names, visit, functions));
+    if (!node || typeof node !== 'object' || !isNode(node)) return;
+    visit(node, names);
+    if (scoped(node)) {
+        const own = ownNames(node);
+        const inner = new Set([...(is(node, 'ClassDef') ? names : functions)].filter((one) => !own.has(one)));
+
+        return walkWritable(node.body, inner, visit, is(node, 'ClassDef') ? functions : inner);
+    }
+    for (const key of Object.keys(node)) if (key !== 'ctx') walkWritable(node[key], names, visit, functions);
+}
+
+// Each name an expression or a statement holds, `named` handed it with the
+// names a lambda's parameters, a comprehension's targets, and a function or a
+// class it defines bind around it, their own: the same name outside them is
+// another, `amount + sum(amount for amount in xs)`, `def go(): xs = 2`. A
+// function's own read past a class around it, as Python skips a class's
+// scope (`functions`, what the nearest function around it shadows).
+function visitNames(node, shadowed, named, functions = shadowed) {
+    if (Array.isArray(node)) return node.forEach((one) => visitNames(one, shadowed, named, functions));
     if (!node || typeof node !== 'object' || !isNode(node)) return;
     if (is(node, 'Lambda')) {
-        const { posonlyargs, args, kwonlyargs, vararg, kwarg, defaults, kw_defaults } = node.args;
-        const params = [...posonlyargs, ...args, ...kwonlyargs, vararg, kwarg].filter(Boolean).map((one) => one.arg);
+        const inner = new Set([...functions, ...ownNames(node)]);
 
-        visitNames([...defaults, ...kw_defaults], shadowed, named);
-        return visitNames(node.body, new Set([...shadowed, ...params]), named);
+        visitNames(definedAround(node), shadowed, named, functions);
+        return visitNames(node.body, inner, named, inner);
+    }
+    if (scoped(node)) {
+        visitNames(definedAround(node), shadowed, named, functions);
+        if (is(node, 'ClassDef')) return visitNames(node.body, new Set([...shadowed, ...ownNames(node)]), named, functions);
+
+        const inner = new Set([...functions, ...ownNames(node)]);
+
+        return visitNames(node.body, inner, named, inner);
     }
     if (is(node, 'ListComp', 'SetComp', 'DictComp', 'GeneratorExp')) {
-        const inner = new Set(shadowed);
+        const inner = new Set(functions);
 
         walk(node.generators.map((one) => one.target), (one) => is(one, 'Name') && inner.add(one.id));
-        node.generators.forEach((one, at) => visitNames([at === 0 ? null : one.iter, one.target, one.ifs], inner, named));
-        visitNames(node.generators[0].iter, shadowed, named);
-        return visitNames([node.elt, node.key, node.value], inner, named);
+        node.generators.forEach((one, at) => visitNames([at === 0 ? null : one.iter, one.target, one.ifs], inner, named, inner));
+        visitNames(node.generators[0].iter, shadowed, named, functions);
+        return visitNames([node.elt, node.key, node.value], inner, named, inner);
     }
     if (is(node, 'Name')) return named(node, shadowed);
-    for (const key of Object.keys(node)) if (key !== 'ctx') visitNames(node[key], shadowed, named);
+    for (const key of Object.keys(node)) if (key !== 'ctx') visitNames(node[key], shadowed, named, functions);
+}
+
+// A function or a class of the author's, a scope of its own: Vuython's,
+// `def _vy_put(_vy_value):` of a `v-model`, writes the setup's names.
+const scoped = (node) => is(node, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef') && !node.name.startsWith('_vy_');
+
+// What Python evaluates of a function, a lambda or a class in the scope
+// around it, where it is defined, a walrus there that scope's: its
+// decorators, its defaults, its annotations, its bases and its keywords.
+const definedAround = (node) => {
+    const { args } = node;
+    const parameters = args ? [...args.posonlyargs, ...args.args, ...args.kwonlyargs, args.vararg, args.kwarg].filter(Boolean) : [];
+
+    return [node.decorator_list, args?.defaults, args?.kw_defaults, node.returns, parameters.map((one) => one.annotation), node.bases, node.keywords];
+};
+
+// Each walrus's target of a scope, `(x := 1)`, one in its comprehensions
+// too, as Python binds it there; not one a function, a lambda or a class it
+// defines holds, but in what the scope evaluates of them (`definedAround`).
+function walruses(node, found = []) {
+    if (Array.isArray(node)) {
+        for (const one of node) walruses(one, found);
+        return found;
+    }
+    if (!node || typeof node !== 'object' || !isNode(node)) return found;
+    if (is(node, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef', 'Lambda')) return walruses(definedAround(node), found);
+    if (is(node, 'NamedExpr')) found.push(node.target);
+    for (const key of Object.keys(node)) if (key !== 'ctx') walruses(node[key], found);
+    return found;
+}
+
+// The names a function, a lambda or a class binds of its own, as Python's
+// scope has them: its parameters and what its statements bind, but those it
+// declares nonlocal, which are the scope's around it; and those it declares
+// global, which are the module's.
+function ownNames(node) {
+    const declared = { Global: new Set(), Nonlocal: new Set() };
+    const parameters = node.args ? [...node.args.posonlyargs, ...node.args.args, ...node.args.kwonlyargs, node.args.vararg, node.args.kwarg].filter(Boolean) : [];
+    // A lambda's an expression, which binds a walrus's names.
+    const { body } = node;
+
+    const declarations = (one) => {
+        if (Array.isArray(one)) return one.forEach(declarations);
+        if (!one || typeof one !== 'object' || !isNode(one) || is(one, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef', 'Lambda')) return;
+        if (is(one, 'Global', 'Nonlocal')) for (const name of one.names) declared[is(one, 'Global') ? 'Global' : 'Nonlocal'].add(name);
+        for (const key of Object.keys(one)) if (key !== 'ctx') declarations(one[key]);
+    };
+
+    declarations(body);
+
+    const own = new Set([...parameters.map((one) => one.arg), ...boundNames(body), ...declared.Global]);
+
+    for (const name of declared.Nonlocal) own.delete(name);
+    return own;
 }
 
 // The names statements bind, as Python's scope has them: at any depth of
 // their `if`, `for`, `while`, `with`, `try` and `match`, and a walrus's in a
-// comprehension, but not a function's, a class's or a comprehension's own.
-// A target's names only, not the object an attribute or an item is set on.
+// comprehension or in what the scope evaluates of a function, a lambda or a
+// class (`definedAround`), but not a function's, a class's or a
+// comprehension's own. A target's names only, not the object an attribute or
+// an item is set on.
 function boundNames(node, names = new Set()) {
     const target = (one) => {
         if (is(one, 'Name')) names.add(one.id);
@@ -154,10 +237,12 @@ function boundNames(node, names = new Set()) {
         return names;
     }
     if (!node || typeof node !== 'object' || !isNode(node)) return names;
-    if (is(node, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef')) return names.add(node.name);
-    if (is(node, 'Lambda')) return names;
+    if (is(node, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef', 'Lambda')) {
+        if (!is(node, 'Lambda')) names.add(node.name);
+        return boundNames(definedAround(node), names);
+    }
     if (is(node, 'ListComp', 'SetComp', 'DictComp', 'GeneratorExp')) {
-        walk(node, (one) => is(one, 'NamedExpr') && target(one.target));
+        walruses(node).forEach(target);
         return names;
     }
     if (is(node, 'Assign', 'Delete')) node.targets.forEach(target);
@@ -478,10 +563,11 @@ function templateFunctions(template, script, source) {
         const fixes = [];
         const nonlocal = new Set();
 
-        // A walrus binds in the function; a comprehension's targets and a
-        // lambda's parameters are their own, the same names outside them the
-        // setup's still: `amount + sum(amount for amount in xs)`.
-        walk(tree.body[0].body, (node) => is(node, 'NamedExpr') && own.add(node.target.id));
+        // A walrus binds in the function, one in a lambda or a function of its
+        // own there; a comprehension's targets and a lambda's parameters are
+        // their own, the same names outside them the setup's still: `amount +
+        // sum(amount for amount in xs)`.
+        for (const one of walruses(tree.body[0].body)) own.add(one.id);
 
         const named = (node, shadowed) => {
             if (own.has(node.id) || shadowed.has(node.id)) return;
@@ -532,20 +618,22 @@ function templateFunctions(template, script, source) {
         const fixes = [];
         let made = 0;
 
-        const holds = (target) => {
+        // Of the names of the setup's a statement may write where it stands
+        // (`walkWritable`), `visible`.
+        const holds = (target, visible) => {
             let found = false;
 
-            walk(target, (one) => (found ||= is(one, 'Name') && is(one.ctx, 'Store') && names.has(one.id)));
+            walk(target, (one) => (found ||= is(one, 'Name') && is(one.ctx, 'Store') && visible.has(one.id)));
             return found;
         };
-        const written = (target, from) => {
-            if (is(target, 'Name') && names.has(target.id)) return [`${target.id} = _vy_write(${target.id}, ${from})`];
-            if (!is(target, 'Tuple', 'List') || !holds(target)) return [`${def.slice(begin(target), end(target))} = ${from}`];
+        const written = (target, from, visible) => {
+            if (is(target, 'Name') && visible.has(target.id)) return [`${target.id} = _vy_write(${target.id}, ${from})`];
+            if (!is(target, 'Tuple', 'List') || !holds(target, visible)) return [`${def.slice(begin(target), end(target))} = ${from}`];
 
             const owns = target.elts.map(() => `_vy_w${made++}`);
             const unpacked = target.elts.map((one, at) => (is(one, 'Starred') ? `*${owns[at]}` : owns[at]));
 
-            return [`[${unpacked.join(', ')}] = ${from}`, ...target.elts.flatMap((one, at) => written(is(one, 'Starred') ? one.value : one, owns[at]))];
+            return [`[${unpacked.join(', ')}] = ${from}`, ...target.elts.flatMap((one, at) => written(is(one, 'Starred') ? one.value : one, owns[at], visible))];
         };
         // Where the header of a `for` or a `with` ends, the colon after its
         // last node, past the comments between them, `with (first(),  # one:
@@ -566,8 +654,8 @@ function templateFunctions(template, script, source) {
         // level further for each, a string's own lines as they are.
         const several = [];
 
-        walk(tree.body[0].body, (node) => {
-            if (is(node, 'With', 'AsyncWith') && node.items.slice(0, -1).some((one) => one.optional_vars && holds(one.optional_vars))) several.push(node);
+        walkWritable(tree.body[0].body, names, (node, visible) => {
+            if (is(node, 'With', 'AsyncWith') && node.items.slice(0, -1).some((one) => one.optional_vars && holds(one.optional_vars, visible))) several.push(node);
         });
         if (several.length) {
             const [node] = several;
@@ -589,20 +677,20 @@ function templateFunctions(template, script, source) {
             return maybeRefs(edited(def, fixes), names, line);
         }
 
-        walk(tree.body[0].body, (node) => {
+        walkWritable(tree.body[0].body, names, (node, visible) => {
             // `for first in rows:`, `with open_it() as first:`: the target a
             // name of the handler's own, written as an assignment writes it
             // as the body starts, on the colon's line for a body on it.
-            const bound = is(node, 'For', 'AsyncFor') ? [node.target] : is(node, 'With', 'AsyncWith') ? node.items.map((one) => one.optional_vars).filter(Boolean) : [];
+            const bound = (is(node, 'For', 'AsyncFor') ? [node.target] : is(node, 'With', 'AsyncWith') ? node.items.map((one) => one.optional_vars).filter(Boolean) : []).filter((one) => holds(one, visible));
 
-            if (bound.some(holds)) {
+            if (bound.length) {
                 const writes = [];
 
-                for (const target of bound.filter(holds)) {
+                for (const target of bound) {
                     const named = `_vy_w${made++}`;
 
                     fixes.push({ from: begin(target), to: end(target), text: named });
-                    writes.push(...written(target, named));
+                    writes.push(...written(target, named, visible));
                 }
 
                 const colon = colonAfter(def, headerEnd(node));
@@ -615,17 +703,17 @@ function templateFunctions(template, script, source) {
             const own = `_vy_w${made}`;
 
             // `count += 1`: Python's own operator on what the name holds.
-            if (is(node, 'AugAssign') && is(node.target, 'Name') && names.has(node.target.id)) {
+            if (is(node, 'AugAssign') && is(node.target, 'Name') && visible.has(node.target.id)) {
                 made++;
-                fixes.push({ from: begin(node), to: end(node), text: [`${own} = _vy_unref(${node.target.id})`, own + def.slice(end(node.target), end(node)), ...written(node.target, own)].join('; ') });
+                fixes.push({ from: begin(node), to: end(node), text: [`${own} = _vy_unref(${node.target.id})`, own + def.slice(end(node.target), end(node)), ...written(node.target, own, visible)].join('; ') });
                 return;
             }
 
             const targets = is(node, 'Assign') ? node.targets : is(node, 'AnnAssign') && node.value ? [node.target] : [];
 
-            if (!targets.some(holds)) return;
+            if (!targets.some((one) => holds(one, visible))) return;
             made++;
-            fixes.push({ from: begin(node), to: end(node), text: [`${own} = ${def.slice(begin(node.value), end(node.value))}`, ...targets.flatMap((one) => written(one, own))].join('; ') });
+            fixes.push({ from: begin(node), to: end(node), text: [`${own} = ${def.slice(begin(node.value), end(node.value))}`, ...targets.flatMap((one) => written(one, own, visible))].join('; ') });
         });
         return edited(def, fixes);
     };

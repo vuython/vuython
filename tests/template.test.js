@@ -8,6 +8,7 @@ import Retitled from './fixtures/Retitled.vue';
 import Shown from './fixtures/Shown.vue';
 import Stringed from './fixtures/Stringed.vue';
 import Withheld from './fixtures/Withheld.vue';
+import Scoped from './fixtures/Scoped.vue';
 import Unset from './fixtures/Unset.vue';
 import Unlooped from './fixtures/Unlooped.vue';
 
@@ -145,6 +146,30 @@ describe('a template of Python', () => {
         await nextTick();
         expect(root.querySelector('p').textContent).toBe("'a\\nb' 'c\\na\\nb' 'd\\ne'");
         app.unmount();
+    });
+
+    it.each([
+        ['own', 'pear:0:'],
+        ['declared', 'apple:1:'],
+        ['lambda', 'pear:0:5'],
+        ['defaulted', 'pear:0:apple']
+    ])("writes a name of the setup's in a function a handler defines only where Python's scope makes it the setup's, its own bound there, a walrus's in a lambda or a default too (%s)", async (button, shown) => {
+        const root = document.createElement('div');
+        const app = createApp(Scoped);
+
+        app.mount(root);
+        await nextTick();
+        root.querySelector(`button.${button}`).click();
+        await nextTick();
+        expect(root.querySelector('p').textContent).toBe(shown);
+        app.unmount();
+    });
+
+    it("writes a name of the setup's in a method under nonlocal, its class's own left as it is, as Python skips a class's scope", () => {
+        const { python } = vueOf(component('<button @click="class Box:\n    xs = 1\n\n    def put(self):\n        nonlocal xs\n        xs = 2">x</button>'), 'Shelf.vue');
+
+        expect(python).toMatch(/\n +xs = 1\n/);
+        expect(python).toMatch(/nonlocal xs\n +(_vy_w\d+) = 2; xs = _vy_write\(xs, \1\)/);
     });
 
     it("makes each context of an async with an async with of its own, as of a with, so that each target is written before the next context is made", () => {
