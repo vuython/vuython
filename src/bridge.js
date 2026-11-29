@@ -420,8 +420,10 @@ const api = {
     // Python name, its options as keywords.
     use_model(...args) {
         const [[props, name = 'model_value'], keywords] = keywordsOf(args);
+        // `get=None`, undefined to Vue: its own, as of an option left out.
+        const options = Object.entries(keywords).filter(([, fn]) => fn !== NONE);
 
-        return Vue.useModel(props, camel(name), Object.fromEntries(Object.entries(keywords).map(([key, fn]) => [key, (value) => vueValue(call(fn, pyValue(value)))])));
+        return Vue.useModel(props, camel(name), Object.fromEntries(options.map(([key, fn]) => [key, (value) => vueValue(call(fn, pyValue(value)))])));
     },
     // None no object Vue marks, undefined to it.
     mark_raw: (value) => (value !== null && value !== NONE && typeof value === 'object' ? Vue.markRaw(value) : value),

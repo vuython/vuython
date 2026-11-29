@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import 'vuython/bridge';
 import Doors from './fixtures/Doors.vue';
+import Modeled from './fixtures/Modeled.vue';
 import { called, crossings, kept, nones, refs, read_by_python, scopes, stored, unref_of, watched } from './fixtures/doors.py';
 
 it('hands JavaScript None as undefined, the value of a ref, a shallow_ref, a computed and a custom_ref, which Python reads None', () => {
@@ -29,6 +30,19 @@ it('hands JavaScript a view as the container it follows, followed as it is read,
 
 it("reads a watcher's options of None as left out, as Vue reads undefined", () => {
     expect(watched()).toBe("['once', 'once']");
+});
+
+it("reads a model's get and set of None as left out, as Vue reads undefined: the prop read and written as it is", async () => {
+    const root = document.createElement('div');
+    const app = createApp(Modeled, { label: 'pear' });
+
+    app.mount(root);
+    await nextTick();
+    expect(root.querySelector('p').textContent).toBe('pear');
+    root.querySelector('button').click();
+    await nextTick();
+    expect(root.querySelector('p').textContent).toBe('apple');
+    app.unmount();
 });
 
 it("reads a scope's flag as Python reads it, None left out: the scopes of a parent stopped with it, unless detached", () => {
