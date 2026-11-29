@@ -260,6 +260,35 @@ def looked_up():
     return out + [size.value]
 
 
+class Basket(list):
+    def put(self, item):
+        self.append(item)
+
+    @property
+    def first(self):
+        return self[0]
+
+
+def derived_list():
+    """What a class derived from a list adds, through a view as an instance's
+    attribute: through readonly(), its method handed the view, whose write is
+    refused, its property and its attribute read, a write of one refused;
+    through reactive(), each followed."""
+    raw = Basket(["pear"])
+    raw.label = "fruit"
+    view = readonly(raw)
+    out = [view.label, view.first]
+    view.put("apple")
+    view.label = "renamed"
+    out += [len(raw), raw.label]
+    written = reactive(raw)
+    size = computed(lambda: len(written))
+    out.append(size.value)
+    written.put("plum")
+    written.label = "kept"
+    return out + [size.value, raw.label]
+
+
 def own_ways():
     """A class's own `__getattribute__` and `__setattr__`, its way, as the
     object reads and writes itself."""

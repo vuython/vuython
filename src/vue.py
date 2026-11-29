@@ -167,10 +167,17 @@ class _Reactive:
 
 
 class _Container:
-    """What a view of a list, a dict or a set does as the container does."""
+    """What a view of a list, a dict or a set does as the container does; what
+    a class of the author's derived from one adds, its methods, its properties
+    and the attributes it holds, as a view of an instance does (`_attribute`,
+    `_store`), as Vue's proxy of a class derived from Array is `this` to the
+    class's own."""
 
     def __getattr__(self, name):
-        found = getattr(self.__vy_target__, name)
+        target = self.__vy_target__
+        if type(target) not in _CONTAINERS and _class_attribute(_container(target), name) is _ABSENT:
+            return _attribute(self, self.__vy_read__(), name)
+        found = getattr(target, name)
         return _writing(self, name, found) if name in _WRITES else _reading(self, name)
 
     def __getitem__(self, key):
@@ -191,12 +198,12 @@ class _Container:
     def __delitem__(self, key):
         del self.__vy_target__[key]
 
-    # No name of its own, as the container has none: the container's error.
+    # No name of its own, as a list has none: the container's error.
     def __setattr__(self, name, value):
-        setattr(self.__vy_target__, name, value)
+        _store(self, name, value)
 
     def __delattr__(self, name):
-        delattr(self.__vy_target__, name)
+        _unstore(self, name)
 
     # A dict's keys as it holds them, as `keys()` hands them, a ref among them.
     def __iter__(self):
@@ -712,6 +719,94 @@ def _attributes(target):
     return list(state or ())
 
 
+def _attribute(view, target, name):
+    """An attribute of an instance read through its view, as Python reads one
+    (the descriptor how-to's `object.__getattribute__`), what it holds held:
+    a property handed the view, a method bound to it, what the instance
+    stores of its own, a slot or its `__dict__`, its own."""
+    held = type(view).__vy_held__
+    kind = type(target)
+    found = _class_attribute(kind, name)
+    described = type(found)
+    get = _class_attribute(described, "__get__")
+    if get is not _ABSENT and (_class_attribute(described, "__set__") is not _ABSENT or _class_attribute(described, "__delete__") is not _ABSENT):
+        return held(view, get(found, target if described in _STORED else view, kind))
+    # Read by its name, not as an item of its `__dict__`, which would make a
+    # ref it holds the instance's own to Bryntime: a write of the ref a change
+    # of the instance.
+    own = getattr(target, "__dict__", None)
+    if own is not None and name in own:
+        return held(view, object.__getattribute__(target, name))
+    if described is _FUNCTION:
+        return get(found, view, kind)
+    if get is not _ABSENT:
+        return held(view, get(found, view, kind))
+    if found is not _ABSENT:
+        return held(view, found)
+    # Its own error, and then `__getattr__`.
+    return object.__getattribute__(target, name)
+
+
+def _holds(target, name, hook, method):
+    """Whether a write or a delete of an attribute would change the instance:
+    its class's own `__setattr__` or `__delattr__` (`hook`), a descriptor
+    that does it (`method`), a slot, a `__dict__`; not a list's, which raises."""
+    kind = type(target)
+    found = _class_attribute(kind, name)
+    return _class_attribute(kind, hook[0]) is not hook[1] or _class_attribute(type(found), method) is not _ABSENT or getattr(target, "__dict__", None) is not None
+
+
+def _store(view, name, value):
+    """An attribute written through a view, as Vue's proxy writes one: through
+    readonly(), refused with Vue's warning, or the error the instance would
+    raise, writing nothing; by its class's own `__setattr__` on it; a
+    property's setter handed the view; over a ref it holds, through the ref,
+    as Vue's proxy reads `target[key]`; else on it, raw but through a shallow
+    view."""
+    target = view.__vy_target__
+    genre = view.__vy_genre__
+    if issubclass(genre, _Readonly):
+        try:
+            if not _holds(target, name, ("__setattr__", _STORE), "__set__"):
+                setattr(target, name, value)
+        finally:
+            _refused("Set", name)
+        return
+    shallow = issubclass(genre, _Shallow)
+    if _class_attribute(type(target), "__setattr__") is not _STORE:
+        setattr(target, name, value if shallow else _raw(value))
+        return
+    found = _class_attribute(type(target), name)
+    if _class_attribute(type(found), "__set__") is not _ABSENT and type(found) not in _STORED:
+        found.__set__(view, value)
+        return
+    try:
+        held = object.__getattribute__(target, name)
+    except AttributeError:
+        held = None
+    if is_ref(held) and not is_ref(value) and not shallow:
+        held.value = value
+        return
+    setattr(target, name, value if shallow else _raw(value))
+
+
+def _unstore(view, name):
+    """An attribute deleted through a view, as `_store` writes one."""
+    target = view.__vy_target__
+    if issubclass(view.__vy_genre__, _Readonly):
+        try:
+            if not _holds(target, name, ("__delattr__", _UNSTORE), "__delete__"):
+                delattr(target, name)
+        finally:
+            _refused("Delete", name)
+        return
+    found = _class_attribute(type(target), name)
+    if _class_attribute(type(target), "__delattr__") is _UNSTORE and _class_attribute(type(found), "__delete__") is not _ABSENT and type(found) not in _STORED:
+        found.__delete__(view)
+        return
+    delattr(target, name)
+
+
 class _InstanceView:
     """A view of an instance, as Vue's proxy of an object, an instance of its
     class too, as Vue's proxy keeps the object's prototype: `isinstance()`
@@ -740,28 +835,7 @@ class _InstanceView:
     def __getattribute__(self, name):
         if name.startswith("__vy_"):
             return object.__getattribute__(self, name)
-        held = type(self).__vy_held__
-        target = object.__getattribute__(self, "__vy_follows__").value
-        kind = type(target)
-        found = _class_attribute(kind, name)
-        described = type(found)
-        get = _class_attribute(described, "__get__")
-        if get is not _ABSENT and (_class_attribute(described, "__set__") is not _ABSENT or _class_attribute(described, "__delete__") is not _ABSENT):
-            return held(self, get(found, target if described in _STORED else self, kind))
-        # Read by its name, not as an item of its `__dict__`, which would
-        # make a ref it holds the instance's own to Bryntime: a write of the
-        # ref a change of the instance.
-        own = getattr(target, "__dict__", None)
-        if own is not None and name in own:
-            return held(self, object.__getattribute__(target, name))
-        if described is _FUNCTION:
-            return get(found, self, kind)
-        if get is not _ABSENT:
-            return held(self, get(found, self, kind))
-        if found is not _ABSENT:
-            return held(self, found)
-        # Its own error, and then `__getattr__`.
-        return object.__getattribute__(target, name)
+        return _attribute(self, object.__getattribute__(self, "__vy_follows__").value, name)
 
     def __getattr__(self, name):
         target = self.__vy_target__
@@ -771,38 +845,10 @@ class _InstanceView:
         return type(self).__vy_held__(self, fallback(self, name))
 
     def __setattr__(self, name, value):
-        if issubclass(self.__vy_genre__, _Readonly):
-            _refused("Set", name)
-            return
-        target = self.__vy_target__
-        shallow = issubclass(self.__vy_genre__, _Shallow)
-        if _class_attribute(type(target), "__setattr__") is not _STORE:
-            setattr(target, name, value if shallow else _raw(value))
-            return
-        found = _class_attribute(type(target), name)
-        if hasattr(type(found), "__set__") and type(found) not in _STORED:
-            found.__set__(self, value)
-            return
-        # What it holds under the name, as Vue's proxy reads `target[key]`.
-        try:
-            held = object.__getattribute__(target, name)
-        except AttributeError:
-            held = None
-        if is_ref(held) and not is_ref(value) and not shallow:
-            held.value = value
-            return
-        setattr(target, name, value if shallow else _raw(value))
+        _store(self, name, value)
 
     def __delattr__(self, name):
-        if issubclass(self.__vy_genre__, _Readonly):
-            _refused("Delete", name)
-            return
-        target = self.__vy_target__
-        found = _class_attribute(type(target), name)
-        if _class_attribute(type(target), "__delattr__") is _UNSTORE and hasattr(type(found), "__delete__") and type(found) not in _STORED:
-            found.__delete__(self)
-            return
-        delattr(target, name)
+        _unstore(self, name)
 
 
 class _LookedUpView(_InstanceView):

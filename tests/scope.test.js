@@ -22,7 +22,7 @@ import { iterated } from './fixtures/keyed.py';
 import { extended, updated } from './fixtures/prefixes.py';
 import { refused } from './fixtures/refused.py';
 import { viewed } from './fixtures/followed.py';
-import { depths, derived, fallback, forgotten, lenses, looked_up, own_names, own_ways, shelved } from './fixtures/instances.py';
+import { depths, derived, derived_list, fallback, forgotten, lenses, looked_up, own_names, own_ways, shelved } from './fixtures/instances.py';
 import { found_again } from './fixtures/stood_for.py';
 
 const $B = globalThis.__BRYTHON__;
@@ -237,6 +237,17 @@ it("reads and writes an instance its class's own way, its __getattribute__ and i
 
 it("follows all of an instance its class reads its own way, a property's list changed waking its reader", () => {
     expect([...looked_up()]).toEqual([1, 2]);
+});
+
+it("reads and writes what a class derived from a list adds as an instance's own, its method handed the view, through readonly() refused with Vue's warning", () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect([...derived_list()]).toEqual(['fruit', 'pear', 1, 'fruit', 1, 2, 'kept']);
+    expect(warned.mock.calls.map((one) => String(one[0])).filter((one) => /operation/.test(one))).toEqual([
+        '[Vue warn] Append operation on key "apple" failed: target is readonly.',
+        '[Vue warn] Set operation on key "label" failed: target is readonly.'
+    ]);
+    warned.mockRestore();
 });
 
 it("finds again in a view of a set or a list what it hands, as Vue's has(), delete(), includes() and indexOf() find what a proxy stands for", () => {
