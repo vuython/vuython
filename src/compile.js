@@ -489,8 +489,10 @@ function scriptParts(python, source, line) {
     return { imports, components, body: edited(python, edits), bindings, imported, refs, templateRefs, macros };
 }
 
-// A prop's or a model's declaration as Vue takes it: the type Vue acts on,
-// whether it is required; its default and its check, Python's, functions of the
+// A prop's or a model's declaration as Vue takes it: the type Vue acts on, its
+// check Python's alone (`skipCheck`, as Vue's own compiler marks a type it
+// cannot check, `(int, str)` an int Vue's `String` would refuse), whether it is
+// required; its default and its check, Python's, functions of the
 // module, `defs`, which Vue calls before any setup runs, the check in a
 // development build only; a model's `get` and `set`, those its setup hands
 // `model`.
@@ -499,7 +501,7 @@ function declarationJs(one, key, defs, model) {
     const vueTypes = one.types.map((type) => VUE_TYPES[type]).filter(Boolean);
     const made = `vuythonNamespace._vy_default_${key}`;
 
-    if (vueTypes.length) parts.push(`type: ${vueTypes.length > 1 ? `[${vueTypes.join(', ')}]` : vueTypes[0]}`);
+    if (vueTypes.length) parts.push(`type: ${vueTypes.length > 1 ? `[${vueTypes.join(', ')}]` : vueTypes[0]}`, 'skipCheck: true');
     if (one.required) parts.push('required: true');
     if (one.default !== null) {
         defs.push(`def _vy_default_${key}():`, '    return (', one.default, '    )');

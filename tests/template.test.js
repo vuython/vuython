@@ -1,6 +1,6 @@
 // What a template of Python refuses, and on which line of the `.vue` it says so.
 import { createApp, nextTick } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { vueOf } from '../src/compile.js';
 import Reserved from './fixtures/Reserved.vue';
@@ -11,6 +11,7 @@ import Withheld from './fixtures/Withheld.vue';
 import Scoped from './fixtures/Scoped.vue';
 import Unset from './fixtures/Unset.vue';
 import Unlooped from './fixtures/Unlooped.vue';
+import Unioned from './fixtures/Unioned.vue';
 
 const component = (template) => `<script setup lang="py">\nxs = [1]\n</script>\n\n<template>\n${template}\n</template>\n`;
 
@@ -280,5 +281,23 @@ describe('a template of Python', () => {
 
         // `{{ xs[0] + 1 }}` is on the 13th line of the `.vue`, which its error names.
         expect(lines[python.split('\n').findIndex((line) => line.includes('[0] + 1'))]).toBe(13);
+    });
+
+    it("checks a prop of several types by Python's check alone, Vue's types kept for what they do, as Vue's compiler marks a type it cannot check", async () => {
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const shown = [];
+
+        for (const amount of [7, 3]) {
+            const root = document.createElement('div');
+            const app = createApp(Unioned, { amount });
+
+            app.mount(root);
+            await nextTick();
+            shown.push(root.querySelector('p').textContent);
+            app.unmount();
+        }
+        expect(shown).toEqual(['7', '3']);
+        expect(warned.mock.calls.map((one) => String(one[0])).filter((one) => one.includes('Invalid prop'))).toEqual(['[Vue warn]: Invalid prop: custom validator check failed for prop "amount".']);
+        warned.mockRestore();
     });
 });
