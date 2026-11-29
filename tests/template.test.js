@@ -6,6 +6,7 @@ import { vueOf } from '../src/compile.js';
 import Reserved from './fixtures/Reserved.vue';
 import Retitled from './fixtures/Retitled.vue';
 import Shown from './fixtures/Shown.vue';
+import Stringed from './fixtures/Stringed.vue';
 import Withheld from './fixtures/Withheld.vue';
 import Unset from './fixtures/Unset.vue';
 import Unlooped from './fixtures/Unlooped.vue';
@@ -131,6 +132,18 @@ describe('a template of Python', () => {
         root.querySelector(`button.${button}`).click();
         await nextTick();
         expect(root.querySelector('p').textContent).toBe(shown);
+        app.unmount();
+    });
+
+    it("keeps a string's own lines as written, in the script and in a handler, where the setup lays the code out further in", async () => {
+        const root = document.createElement('div');
+        const app = createApp(Stringed);
+
+        app.mount(root);
+        await nextTick();
+        root.querySelector('button').click();
+        await nextTick();
+        expect(root.querySelector('p').textContent).toBe("'a\\nb' 'c\\na\\nb' 'd\\ne'");
         app.unmount();
     });
 

@@ -761,7 +761,23 @@ const patternNames = (text) =>
         .program.body[0].expression.params.flatMap((one) => extractIdentifiers(one))
         .map((one) => one.name);
 
-const indent = (text, by = '    ') => text.split('\n').map((line) => (line ? by + line : line)).join('\n');
+// Python's text a level further in, the lines a string of its spans after its
+// first as written: they are the string's own text.
+function indent(text, by = '    ') {
+    const inside = new Set();
+
+    try {
+        walk(pythonTree(text, '', 1, false).body, (node) => {
+            if (is(node, 'Constant', 'JoinedStr', 'TemplateStr') && node.end_lineno > node.lineno) for (let at = node.lineno + 1; at <= node.end_lineno; at++) inside.add(at);
+        });
+    } catch {
+        // No Python on its own: its SyntaxError is said where it is compiled.
+    }
+    return text
+        .split('\n')
+        .map((line, at) => (line && !inside.has(at + 1) ? by + line : line))
+        .join('\n');
+}
 
 // The SFC of JavaScript a Python one becomes, and the Python module of its
 // setup; null for a component whose script is not Python.
@@ -1001,10 +1017,10 @@ export function vueOf(text, source) {
             vueLines.push(line ?? lines.length);
         }
     };
-    const [first, ...rest] = script.body.split('\n');
+    const [first, ...rest] = indent(script.body).split('\n');
 
-    put(setup.loc.start.line, `def __setup__(_vy_props, _vy_emit, _vy_models):${first.trim() ? `\n${indent(first)}` : ''}`);
-    for (const one of rest) put(lines.length + 1, indent(one));
+    put(setup.loc.start.line, `def __setup__(_vy_props, _vy_emit, _vy_models):${first.trim() ? `\n${first}` : ''}`);
+    for (const one of rest) put(lines.length + 1, one);
     for (const one of [...template.functions].sort((a, b) => a.line - b.line)) put(Math.max(lines.length + 1, one.line), indent(one.text), one.line);
     // A name of the script's that the template reads, left unset by the script
     // (`absent`, as Svelthon has it): None, which renders empty.
