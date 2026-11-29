@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import 'vuython/bridge';
 import Doors from './fixtures/Doors.vue';
-import { crossings, nones, refs, read_by_python, scopes, unref_of, watched } from './fixtures/doors.py';
+import { called, crossings, nones, refs, read_by_python, scopes, unref_of, watched } from './fixtures/doors.py';
 
 it('hands JavaScript None as undefined, the value of a ref, a shallow_ref, a computed and a custom_ref, which Python reads None', () => {
     expect([...refs].map((one) => one.value)).toEqual([undefined, undefined, undefined, undefined]);
@@ -53,6 +53,18 @@ it('injects with no default as Vue does, warning that nothing provides the key',
     expect(warned.mock.calls.map((one) => String(one[0])).some((one) => one.includes('injection "absent" not found'))).toBe(true);
     app.unmount();
     warned.mockRestore();
+});
+
+it("checks a call of Vue's functions as Python checks one of its signature, at the call, a keyword taken for a positional argument", () => {
+    expect([...called()]).toEqual([
+        "TypeError: on_mounted() missing 1 required positional argument: 'hook'",
+        "TypeError: on_scope_dispose() missing 1 required positional argument: 'fn'",
+        'TypeError: is_ref() takes 1 positional argument but 2 were given',
+        "TypeError: watch() got an unexpected keyword argument 'deeep'. Did you mean: 'deep'?",
+        "TypeError: inject() missing 1 required positional argument: 'key'",
+        "TypeError: use_model() got an unexpected keyword argument 'gets'. Did you mean: 'get'?",
+        3
+    ]);
 });
 
 it('hands a listener, an injection and what a parent reads None as undefined, and an injection of undefined None', async () => {

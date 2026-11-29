@@ -239,11 +239,10 @@ const followWhole = (value) =>
 // event if it takes it, as `on_render_tracked` is.
 const WATCH_OPTIONS = { immediate: 'immediate', deep: 'deep', flush: 'flush', once: 'once', on_track: 'onTrack', on_trigger: 'onTrigger' };
 
-function watchOptions(keywords, name) {
+function watchOptions(keywords) {
     const options = {};
 
     for (const [key, value] of Object.entries(keywords)) {
-        if (!WATCH_OPTIONS[key]) $B.RAISE(_b_.TypeError, `${name}() got an unexpected keyword argument '${key}'`);
         options[WATCH_OPTIONS[key]] = key === 'immediate' || key === 'once' ? $B.$bool(value) : value === NONE ? undefined : key.startsWith('on_') ? pyHandler(value) : value;
     }
     return options;
@@ -354,7 +353,7 @@ const api = {
         const handed = (value, one) => (WATCHED.has(one) ? one : pyValue(value));
         const shown = (value) => (!listed(from) ? handed(value, from) : value.length ? from.map((one, at) => handed(value[at], one)) : value);
 
-        return Vue.watch(source(from), (now, before, cleanup) => pyHandler(then)(shown(now), before === undefined ? NONE : shown(before), cleanup), watchOptions(keywords, 'watch'));
+        return Vue.watch(source(from), (now, before, cleanup) => pyHandler(then)(shown(now), before === undefined ? NONE : shown(before), cleanup), watchOptions(keywords));
     },
     _watched: (view, reads) => {
         WATCHED.set(view, reads);
@@ -364,7 +363,7 @@ const api = {
     watch_effect(...args) {
         const [[fn], keywords] = keywordsOf(args);
 
-        return Vue.watchEffect(pyHandler(fn), watchOptions(keywords, 'watch_effect'));
+        return Vue.watchEffect(pyHandler(fn), watchOptions(keywords));
     },
     watch_post_effect: (fn) => Vue.watchPostEffect(pyHandler(fn)),
     watch_sync_effect: (fn) => Vue.watchSyncEffect(pyHandler(fn)),
@@ -393,13 +392,7 @@ const api = {
     // parameters under their Python names, the default a Python function Vue
     // calls when the third says so; with none, none handed, which Vue warns of
     // when nothing provides the key.
-    inject(...args) {
-        const [[key, ...rest], keywords] = keywordsOf(args);
-        const [fallback = keywords.default_value, factory = keywords.treat_default_as_factory ?? false] = rest;
-
-        for (const name of Object.keys(keywords)) {
-            if (name !== 'default_value' && name !== 'treat_default_as_factory') $B.RAISE(_b_.TypeError, `inject() got an unexpected keyword argument '${name}'`);
-        }
+    inject(key, fallback, factory = false) {
         if (fallback === undefined) return Vue.inject(key);
         return $B.$bool(factory) && isPyCallable(fallback) ? Vue.inject(key, () => call(fallback), true) : Vue.inject(key, fallback);
     },
@@ -413,7 +406,6 @@ const api = {
     use_model(...args) {
         const [[props, name = 'model_value'], keywords] = keywordsOf(args);
 
-        for (const key of Object.keys(keywords)) if (key !== 'get' && key !== 'set') $B.RAISE(_b_.TypeError, `use_model() got an unexpected keyword argument '${key}'`);
         return Vue.useModel(props, camel(name), Object.fromEntries(Object.entries(keywords).map(([key, fn]) => [key, (value) => vueValue(call(fn, pyValue(value)))])));
     },
     // None no object Vue marks, undefined to it.
@@ -482,9 +474,90 @@ const api = {
     inspect
 };
 
+// The Python signature of each function of `_vue` the author calls: its
+// parameters in order, `=` after one a call may leave out, those after `*`
+// keywords only, `*name` the rest. Its arguments placed by the engine's own
+// parser of a builtin's (`$B.args`): one missing, one too many or a keyword
+// it has not, Python's TypeError at the call, where JavaScript took
+// undefined and failed later, `on_mounted()` at the mount. What the call
+// leaves out handed as left out, its keywords only as keywords.
+const SIGNATURES = {
+    ref: 'value=',
+    shallow_ref: 'value=',
+    trigger_ref: 'ref',
+    custom_ref: 'factory',
+    computed: 'getter',
+    is_ref: 'value',
+    unref: 'ref',
+    to_value: 'source',
+    to_ref: 'source, key=, default_value=',
+    watch: 'source, callback, *, immediate=, deep=, flush=, once=, on_track=, on_trigger=',
+    watch_effect: 'effect, *, flush=, on_track=, on_trigger=',
+    watch_post_effect: 'effect',
+    watch_sync_effect: 'effect',
+    on_watcher_cleanup: 'cleanup',
+    effect_scope: 'detached=',
+    get_current_scope: '',
+    on_scope_dispose: 'fn',
+    on_before_mount: 'hook',
+    on_mounted: 'hook',
+    on_before_update: 'hook',
+    on_updated: 'hook',
+    on_before_unmount: 'hook',
+    on_unmounted: 'hook',
+    on_activated: 'hook',
+    on_deactivated: 'hook',
+    on_server_prefetch: 'hook',
+    on_error_captured: 'hook',
+    on_render_tracked: 'hook',
+    on_render_triggered: 'hook',
+    next_tick: 'fn=',
+    provide: 'key, value',
+    inject: 'key, default_value=, treat_default_as_factory=',
+    has_injection_context: '',
+    use_id: '',
+    use_template_ref: 'key',
+    use_attrs: '',
+    use_slots: '',
+    use_model: 'props, name=, *, get=, set=',
+    mark_raw: 'value',
+    inspect: '*values'
+};
+const ABSENT = {};
+
+function pythonCall(name, fn) {
+    if (!(name in SIGNATURES)) throw new Error(`vuython — _vue.${name} has no signature`);
+
+    const params = SIGNATURES[name] ? SIGNATURES[name].split(', ') : [];
+    const star = params.find((one) => /^\*\w/.test(one))?.slice(1) ?? null;
+    const split = params.findIndex((one) => one.startsWith('*'));
+    const named = params.filter((one) => !one.startsWith('*')).map((one) => one.replace('=', ''));
+    const positional = split < 0 ? named.length : split;
+    const defaults = Object.fromEntries(params.filter((one) => one.endsWith('=')).map((one) => [one.slice(0, -1), ABSENT]));
+    const least = named.slice(0, positional).filter((one) => !(one in defaults)).length;
+
+    return (...args) => {
+        // A call that needs no parsing, the one the bridge's own code makes.
+        const last = args[args.length - 1];
+
+        if (!star && args.length >= least && args.length <= positional && !(last !== null && typeof last === 'object' && last[$B.KW])) return fn(...args);
+
+        const got = $B.args(name, positional, Object.fromEntries(named.map((one) => [one, null])), args, defaults, star, null);
+        const handed = named.slice(0, positional).map((one) => got[one]);
+        const keywords = named.slice(positional).filter((one) => got[one] !== ABSENT);
+
+        while (handed.at(-1) === ABSENT) handed.pop();
+        return fn(
+            ...handed.map((one) => (one === ABSENT ? undefined : one)),
+            ...(star ? got[star] : []),
+            ...(keywords.length ? [{ [$B.KW]: [Object.fromEntries(keywords.map((one) => [one, got[one]]))] }] : [])
+        );
+    };
+}
+
 // Published under `_vue`, which `vue.py` imports and hands on beside what
-// Python writes better itself, `reactive()`.
-registerModule('_vue', api);
+// Python writes better itself, `reactive()`; its own helpers as they are.
+registerModule('_vue', Object.fromEntries(Object.entries(api).map(([name, fn]) => [name, name.startsWith('_') ? fn : pythonCall(name, fn)])));
 
 // What the page is handed of an object of Python's read through `vue.py`'s
 // views first, `shown`, and what `{{ }}` shows of a container, each ref it

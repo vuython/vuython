@@ -1,4 +1,5 @@
 from vue import ref, shallow_ref, computed, custom_ref, unref, watch, reactive, readonly, shallow_reactive, shallow_readonly, effect_scope, mark_raw
+from vue import inject, is_ref, on_mounted, on_scope_dispose, use_model
 from _brylters import to_json
 from _vue import _is_raw
 
@@ -61,3 +62,23 @@ def nones():
     """None made reactive, as Vue makes undefined, and marked raw: None."""
     made = [maker(None) is None for maker in (reactive, readonly, shallow_reactive, shallow_readonly)]
     return made + [mark_raw(None) is None, _is_raw(None)]
+
+
+def called():
+    """What a function of Vue's answers a call Python would refuse, at the
+    call, and one of a keyword for a positional argument."""
+    out = []
+    for call in (
+        lambda: on_mounted(),
+        lambda: on_scope_dispose(),
+        lambda: is_ref(1, 2),
+        lambda: watch(source, print, deeep=True),
+        lambda: inject(),
+        lambda: use_model({}, "label", gets=print),
+        lambda: ref(value=3).value,
+    ):
+        try:
+            out.append(call())
+        except TypeError as error:
+            out.append(f"TypeError: {error}")
+    return out
