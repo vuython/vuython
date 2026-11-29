@@ -9,6 +9,7 @@ import { expect, it, vi } from 'vitest';
 
 import 'vuython/bridge';
 import Clicked from './fixtures/Clicked.vue';
+import Followed from './fixtures/Followed.vue';
 import Held from './fixtures/Held.vue';
 import Leaving from './fixtures/Leaving.vue';
 import Owner from './fixtures/Owner.vue';
@@ -20,6 +21,9 @@ import { got, popped } from './fixtures/fallbacks.py';
 import { iterated } from './fixtures/keyed.py';
 import { extended, updated } from './fixtures/prefixes.py';
 import { refused } from './fixtures/refused.py';
+import { viewed } from './fixtures/followed.py';
+import { depths, derived, fallback, forgotten, lenses, looked_up, own_names, own_ways, shelved } from './fixtures/instances.py';
+import { found_again } from './fixtures/stood_for.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -145,12 +149,98 @@ it('updates a dict through its view pair by pair, as CPython does, what came bef
     ]);
 });
 
+// What CPython 3.14 says of the set itself.
+it("views an instance and a set as Vue's reactive() views an object and a Set, named as what it follows, a ref an attribute holds read and written through", () => {
+    expect([...viewed()]).toEqual([
+        'Box',
+        ...Array(5).fill(true),
+        5,
+        7,
+        'box',
+        true,
+        6,
+        'set',
+        true,
+        true,
+        true,
+        [1, 2, 4],
+        "unsupported operand type(s) for |=: 'set' and 'list'",
+        true,
+        true
+    ]);
+});
+
+it.each([
+    ['plus', '1 0 0 2 1'],
+    ['put', '1 1 1 2 1'],
+    ['tag', '0 0 0 3 0'],
+    ['refuse', '0 0 0 2 0']
+])("follows an instance written through its attribute, its method or read through its property, and a set, as Vue follows an object and a Set (%s)", async (button, shown) => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { root, app } = mounted(Followed);
+
+    await nextTick();
+    expect(root.querySelector('p').textContent).toBe('0 0 0 2 0');
+    root.querySelector(`button.${button}`).click();
+    await nextTick();
+    expect(root.querySelector('p').textContent).toBe(shown);
+    app.unmount();
+    warned.mockRestore();
+});
+
 it("hands back what a write through readonly() would, and raises what it would raise, writing nothing, with Vue's warning once tried, as Vue's readonly array's pop() reads what it leaves", () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     expect([...refused()]).toEqual([true, 2, true, 'fallback', 2, 'kept', 'n', 'IndexError', 'ValueError', 'KeyError', 'KeyError', 'IndexError', 'ValueError', '[[1], 2]', "{'child': [1], 'n': 2}"]);
     expect(warned.mock.calls.map((one) => String(one[0])).filter((one) => /(Extend|Set) operation/.test(one)).length).toBe(2);
     warned.mockRestore();
+});
+
+it("makes a view of an instance an instance of its class, as Vue's proxy keeps the object's prototype, super() and isinstance() taking it, none of its class's code run to make it", () => {
+    expect([...derived()]).toEqual(['APPLE', true, true, true, 'apple!', 'own', "{'name': 'apple', 'kind': 'own'}", ['plum'], ['Album']]);
+});
+
+it('reads what an instance holds through its view whatever its name, as Vue keeps its own names apart', () => {
+    expect([...own_names()]).toEqual(['apple/plum/fig', 'apple']);
+});
+
+it("writes through readonly() by the instance's own __setitem__ and __delitem__, handed the view, each write ignored with Vue's warning, and raises CPython's error where it has none", () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect([...shelved()]).toEqual([['pear', 'plum'], 'pear', "'Plain' object does not support item assignment", "'Plain' object doesn't support item deletion", ['apple']]);
+    expect(warned.mock.calls.map((one) => String(one[0])).filter((one) => /operation on key/.test(one))).toEqual([
+        '[Vue warn] Set operation on key "0" failed: target is readonly.',
+        '[Vue warn] Delete operation on key "1" failed: target is readonly.'
+    ]);
+    warned.mockRestore();
+});
+
+it("watches a view of an instance as Vue's traverse() reads an object's keys, a ref an attribute holds at one level too, a slot deep", () => {
+    expect([...depths()]).toEqual([1, 1, 1, 1]);
+});
+
+it("makes a ref of an attribute of a view of an instance, and one of each, as Vue's toRef() and toRefs() of an object", () => {
+    expect([...lenses()]).toEqual(['pear', 3, 'apple', ['held', 'label'], 'apple', 2, 5, '{}']);
+});
+
+it("keeps in no table of the module's a class a setup makes at each mount, which would keep it and what it holds", () => {
+    expect([...forgotten()]).toEqual([0, 0]);
+});
+
+it("holds what a class's __getattr__ hands as any attribute, followed through reactive(), read-only through readonly()", () => {
+    expect([...fallback()]).toEqual([1, true, true, 2, 'AttributeError']);
+});
+
+it("reads and writes an instance its class's own way, its __getattribute__ and its __setattr__", () => {
+    expect([...own_ways()]).toEqual(['APPLE', 'APPLE', 'APPLE', 'plum', 'plum']);
+});
+
+it("follows all of an instance its class reads its own way, a property's list changed waking its reader", () => {
+    expect([...looked_up()]).toEqual([1, 2]);
+});
+
+it("finds again in a view of a set or a list what it hands, as Vue's has(), delete(), includes() and indexOf() find what a proxy stands for", () => {
+    expect([...found_again()]).toEqual([true, 0, 0, true, 0, 0, true, 0, 1, true, 1, 0]);
 });
 
 it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {

@@ -59,10 +59,10 @@ it("keeps an object of JavaScript's Python writes into a ref, a computed or a cu
     expect([...stored()]).toEqual([true, true, true, true, true]);
 });
 
-it('leaves a value of Python that is not a list or a dict as it is, made reactive or readonly, with Vue\'s warning, as Vue leaves one it cannot make so', () => {
+it("leaves a value of Python that nothing changes as it is, made reactive or readonly, with Vue's warning, as Vue leaves one it cannot make so", () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    expect([...kept()]).toEqual(Array(16).fill(true));
+    expect([...kept()]).toEqual(Array(8).fill(true));
     expect(warned.mock.calls.map((one) => String(one[0])).filter((one) => one.includes('value cannot be made reactive: 1.5')).length).toBe(2);
     warned.mockRestore();
 });

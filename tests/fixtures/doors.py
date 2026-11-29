@@ -64,10 +64,6 @@ def nones():
     return made + [mark_raw(None) is None, _is_raw(None)]
 
 
-class Box:
-    pass
-
-
 def stored():
     """An object of JavaScript's written into a ref, a writable computed and a
     custom ref from Python: kept as it is, as at a ref's making, as Vue's ref
@@ -85,9 +81,9 @@ def stored():
 
 
 def kept():
-    """A value of Python's that is not a list or a dict, made reactive: as it
-    is, as Vue leaves a value it cannot make one."""
-    values = [1.5, (1, 2), {1, 2}, Box()]
+    """A value of Python's that nothing changes, made reactive: as it is, as
+    Vue leaves a value it cannot make one."""
+    values = [1.5, (1, 2)]
     return [maker(one) is one for maker in (reactive, readonly, shallow_reactive, shallow_readonly) for one in values]
 
 

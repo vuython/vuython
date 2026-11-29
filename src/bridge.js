@@ -308,6 +308,10 @@ function traverse(value, depth = Infinity, seen) {
     return value;
 }
 
+// What a view reads a ref it holds of as its value: a dict and an instance,
+// as Vue's reactive object, not a list nor a set, as Vue's array and Set.
+const unwraps = (target) => !Array.isArray(target) && $B.get_class(target) !== _b_.set;
+
 // The views `vue.py` makes, each with the container it follows; those of
 // reactive() apart.
 const VIEWS = new WeakMap();
@@ -438,14 +442,15 @@ const api = {
         if (deep) DEEP.add(view);
     },
     _raw: raw,
-    // A child a view reads, as Vue's proxy hands one: of a ref a dict holds,
-    // what it holds, a list's as it is; an object of JavaScript's own made
-    // reactive, or read-only; any other as it is.
+    // A child a view reads, as Vue's proxy hands one: of a ref a dict or an
+    // instance holds, what it holds, as Vue's reactive object reads one, a
+    // list's or a set's as it is, as Vue's array and Set; an object of
+    // JavaScript's own made reactive, or read-only; any other as it is.
     _child(value, view) {
-        if (Vue.isRef(value)) return $B.is_dict(VIEWS.get(view)) ? value.value : value;
+        if (Vue.isRef(value)) return unwraps(VIEWS.get(view)) ? value.value : value;
         return toReactive(value);
     },
-    _unwrapped: (value, view) => (Vue.isRef(value) && $B.is_dict(VIEWS.get(view)) ? value.value : value),
+    _unwrapped: (value, view) => (Vue.isRef(value) && unwraps(VIEWS.get(view)) ? value.value : value),
     _readonly_child: (value) => (ownObject(value) && !Vue.isRef(value) ? Vue.readonly(value) : value),
     // What a deep watcher reads of an object of JavaScript's own a view
     // holds, by Vue's own walk, down to the levels left.
