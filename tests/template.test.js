@@ -38,6 +38,15 @@ describe('a template of Python', () => {
         expect(() => vueOf(component(template), 'Shelf.vue')).toThrow(message);
     });
 
+    it("writes the setup's name a global declares in a method or in a function under an if, and lets one of the script's own level do nothing, as a module's", () => {
+        const shelf =
+            '<script setup lang="py">\nlabel = "pear"\nglobal label\n\n\nclass Box:\n    def put(self):\n        global label\n        label = "apple"\n\n\nif label:\n\n    def change():\n        global label\n        label = "plum"\n</script>\n\n<template>\n<p>{{ label }}</p>\n</template>\n';
+        const { python } = vueOf(shelf, 'Shelf.vue');
+
+        expect(python.match(/nonlocal label/g)).toHaveLength(2);
+        expect(python).not.toContain('global label');
+    });
+
     it("refuses a global that nonlocal cannot write past a function around it binding the name of its own, where Python's reaches the module", () => {
         const shelf = '<script setup lang="py">\nfield = "pear"\n\n\ndef change():\n    field = "local"\n\n    def inner():\n        global field\n        field = "apple"\n\n    inner()\n</script>\n\n<template>\n<p>{{ field }}</p>\n</template>\n';
 

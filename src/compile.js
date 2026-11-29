@@ -220,19 +220,19 @@ function ownNames(node, globals = true) {
     return own;
 }
 
-// Each `global` statement of a function and of the functions in it, with
-// the function that holds it and the functions around that one, the
-// nearest last, a class between them passed over, as `nonlocal` passes one.
-function globalsOf(def, around = [], found = []) {
-    const visit = (node) => {
-        if (Array.isArray(node)) return node.forEach(visit);
-        if (!node || typeof node !== 'object' || !isNode(node)) return;
-        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) return globalsOf(node, [...around, def], found);
-        if (is(node, 'Global')) found.push({ node, def, around });
-        for (const key of Object.keys(node)) if (key !== 'ctx') visit(node[key]);
-    };
-
-    visit(def.body);
+// Each `global` statement of the script, at any depth of its statements, with
+// the function or the class that holds it, null at the script's own level,
+// and the functions around that one, the nearest last, a class between them
+// passed over, as `nonlocal` passes one.
+function globalsOf(node, around = [], def = null, found = []) {
+    if (Array.isArray(node)) {
+        for (const one of node) globalsOf(one, around, def, found);
+        return found;
+    }
+    if (!node || typeof node !== 'object' || !isNode(node)) return found;
+    if (is(node, 'FunctionDef', 'AsyncFunctionDef', 'ClassDef')) return globalsOf(node.body, def && !is(def, 'ClassDef') ? [...around, def] : around, node, found);
+    if (is(node, 'Global')) found.push({ node, def, around });
+    for (const key of Object.keys(node)) if (key !== 'ctx') globalsOf(node[key], around, def, found);
     return found;
 }
 
@@ -376,10 +376,11 @@ function scriptParts(python, source, line) {
 
         const targets = is(node, 'Assign') ? node.targets : is(node, 'AugAssign', 'AnnAssign') ? [node.target] : [];
 
-        // `global last_time` in a function of the script: the script is one
-        // instance's setup, so its names are the setup's, `nonlocal`; a name
-        // it imports, which stays the module's, `global` still.
-        if (is(node, 'FunctionDef', 'AsyncFunctionDef')) globalsOf(node, [], globals);
+        // `global last_time` in a function or a class of the script, under an
+        // `if` or in a method too: the script is one instance's setup, so its
+        // names are the setup's, `nonlocal`; a name it imports, which stays
+        // the module's, `global` still.
+        globalsOf(node, [], null, globals);
 
         const value = is(node, 'Assign', 'AnnAssign') ? node.value : is(node, 'Expr') ? node.value : null;
 
@@ -433,6 +434,12 @@ function scriptParts(python, source, line) {
     }
 
     for (const { node: one, def, around } of globals) {
+        // At the script's own level, where a module's `global` does nothing.
+        if (def === null) {
+            edits.push({ from: begin(one), to: end(one), text: 'pass' });
+            continue;
+        }
+
         const own = one.names.filter((name) => bindings.has(name));
         const module = one.names.filter((name) => !bindings.has(name));
 
@@ -443,7 +450,7 @@ function scriptParts(python, source, line) {
 
             if (between) {
                 throw new Error(
-                    `vuython — \`global ${name}\` in \`${def.name}()\` cannot reach the setup's \`${name}\` past \`${between.name}()\`, which binds a \`${name}\` of its own: ` +
+                    `vuython — \`global ${name}\` in \`${def.name}${is(def, 'ClassDef') ? '' : '()'}\` cannot reach the setup's \`${name}\` past \`${between.name}()\`, which binds a \`${name}\` of its own: ` +
                         `the script is one instance's setup, whose names a function writes by \`nonlocal\`, and \`nonlocal\` stops at the nearest. Rename one of the two (${source}:${line + one.lineno - 1})`
                 );
             }
