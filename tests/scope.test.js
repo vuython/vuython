@@ -5,7 +5,7 @@
 // its readers.
 import { createApp, effect, effectScope, nextTick } from 'vue';
 import { MARKS } from 'bryntime';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import 'vuython/bridge';
 import Clicked from './fixtures/Clicked.vue';
@@ -19,6 +19,7 @@ import { storing_reads, whole_reads } from './fixtures/firsts.py';
 import { got, popped } from './fixtures/fallbacks.py';
 import { iterated } from './fixtures/keyed.py';
 import { extended, updated } from './fixtures/prefixes.py';
+import { refused } from './fixtures/refused.py';
 
 const $B = globalThis.__BRYTHON__;
 const { ref } = $B.imported._vue;
@@ -142,6 +143,14 @@ it('updates a dict through its view pair by pair, as CPython does, what came bef
         'TypeError: update expected at most 1 argument, got 2',
         true
     ]);
+});
+
+it("hands back what a write through readonly() would, and raises what it would raise, writing nothing, with Vue's warning once tried, as Vue's readonly array's pop() reads what it leaves", () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect([...refused()]).toEqual([true, 2, true, 'fallback', 2, 'kept', 'n', 'IndexError', 'ValueError', 'KeyError', 'KeyError', 'IndexError', 'ValueError', '[[1], 2]', "{'child': [1], 'n': 2}"]);
+    expect(warned.mock.calls.map((one) => String(one[0])).filter((one) => /(Extend|Set) operation/.test(one)).length).toBe(2);
+    warned.mockRestore();
 });
 
 it("walks a dict by its keys as it holds them, a ref among them, as keys() hands them", () => {

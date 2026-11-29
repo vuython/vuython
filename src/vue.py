@@ -455,16 +455,46 @@ class _Readonly(_Reactive):
     def _held(self, value):
         return _readonly_view(self._through(_unwrapped(value, self)))
 
+    # A write ignored with Vue's warning, made on a copy of the container: what
+    # its method would hand back, read through the view, and what it would
+    # raise, nothing of it written, as Vue's readonly array's pop() reads the
+    # item it leaves; `setdefault` a read, as `get` reads. Warned of once tried,
+    # as Vue warns of each write it was asked, an error after it or not.
     def __getattr__(self, name):
-        if name in _WRITES:
-            return lambda *args, **kwargs: _refused(name.capitalize(), *args)
-        return super().__getattr__(name)
+        if name not in _WRITES:
+            return super().__getattr__(name)
+        getattr(self._target, name)
+        if name == "remove":
+            return _writing(self, name, None)
+        if name == "setdefault":
+
+            def setdefault(key, default=None):
+                try:
+                    return self.get(key, default)
+                finally:
+                    _refused("Setdefault", key)
+
+            return setdefault
+
+        def refused(*args, **kwargs):
+            try:
+                return _writing(self, name, getattr(self._target.copy(), name))(*args, **kwargs)
+            finally:
+                _refused(name.capitalize(), *args)
+
+        return refused
 
     def __setitem__(self, key, value):
-        _refused("Set", key)
+        try:
+            self._target.copy()[key] = value
+        finally:
+            _refused("Set", key)
 
     def __delitem__(self, key):
-        _refused("Delete", key)
+        try:
+            del self._target.copy()[key]
+        finally:
+            _refused("Delete", key)
 
 
 class _ShallowReadonly(_Readonly):
