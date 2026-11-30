@@ -20,6 +20,8 @@ function add() {
 
 <template>
   <input class="query" v-model="query">
+  <!-- the books the query lets through,
+     or a line that says there is none -->
   <ul :class="'books ' + (books.length ? 'full' : 'empty')">
     <li v-for="(book, i) in shown" :key="book.title" :class="'book ' + (book.read ? 'read' : 'unread')">
       {{ i + 1 }}/{{ shown.length }} {{ slugify(book.title) }} ({{ book.year }})

@@ -1,13 +1,15 @@
 // The template of Python against Jinja itself: each of its forms, a section of
 // Jinja.vue, shown as Jinja2 3.1.6 renders the same template with the same
 // values, on CPython 3.14 with autoescape on as Flask has it; at first, then
-// after the list it walks grows. And a loop's values read once, for its
-// `{% else %}` too, as Jinja reads them.
+// after the list it walks grows. A loop's values read once, for its
+// `{% else %}` too, as Jinja reads them. And the line ends a form spans
+// showing nothing.
 import { createApp, nextTick } from 'vue';
 import { expect, it } from 'vitest';
 
 import Called from './fixtures/Called.vue';
 import Jinja from './fixtures/Jinja.vue';
+import Lined from './fixtures/Lined.vue';
 
 const JINJA = {
     first: {
@@ -130,4 +132,26 @@ it("calls a loop's values once, for its else too, and walks them once, as Jinja 
     // and of `rows`, whose `__iter__` hands the same at its first call.
     expect([...root.querySelectorAll('section')].map(html)).toEqual([jinja('<span>pear</span>'), jinja('<span>pear</span>')]);
     app.unmount();
+});
+
+it('shows nothing of a comment, in the text or in an attribute, nor of the line ends a form spans, as Jinja, and keeps the lines past them', async () => {
+    const root = document.createElement('div');
+    const app = createApp(Lined);
+    const errors = [];
+
+    app.config.errorHandler = (error) => errors.push(String(error?.message ?? error));
+    app.mount(root);
+    await nextTick();
+
+    // Jinja's render of each paragraph, with the same values.
+    const shown = ['comment', 'for', 'if', 'empty'].map((one) => root.querySelector(`.${one}`).textContent);
+    const attribute = root.querySelector('.attribute');
+
+    root.querySelector('button.after').click();
+    await nextTick();
+    app.unmount();
+
+    expect(shown).toEqual(['ab', '12c', 'ad', 'nonee']);
+    expect([attribute.getAttribute('title'), attribute.getAttribute('data-x')]).toEqual(['', 'ab']);
+    expect(errors.join('\n')).toMatch(/IndexError[^\n]*Lined\.vue:24\b/);
 });

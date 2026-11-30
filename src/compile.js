@@ -1035,21 +1035,23 @@ function hoistKey(body) {
     return { key: keys[0].exp?.content ?? 'key', rest };
 }
 
-// The lines of a Jinja tag its Vue form leaves out, written after it, so that
-// what follows keeps its line of the `.vue`.
+// The lines of a Jinja tag its Vue form leaves out, written in its tag, where
+// they show nothing, `<template v-if="…"\n>`, so that what follows keeps its
+// line of the `.vue`.
 const kept = (lines = '', written = '') => '\n'.repeat(Math.max(0, lines.length - (written.match(/\n/g)?.length ?? 0)));
 
 // What a template of Python says, written in Vue's: a loop and a condition on
 // a `<template>` of their own, a value shown in an attribute the attribute's
-// value, Python's text of each piece joined.
+// value, Python's text of each piece joined, a comment Vue's, which shows
+// nothing, on its own lines, the `--` that would end it parted.
 const vueSyntax = (nodes) =>
     nodes
         .map((node) => {
             if (node.kind === 'text') return node.text;
             if (node.kind === 'print') return `{{ ${node.code} }}`;
             if (node.kind === 'raw') return rawMarkup(node.text);
-            if (node.kind === 'comment') return node.lines;
-            if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text((${one.code}))` : pyString(decoded(one.text)))).join(' + '));
+            if (node.kind === 'comment') return `<!--${node.text.replaceAll('--', '- -')}-->`;
+            if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text((${one.code}))` : pyString(decoded(one.text)))).join(' + ') || pyString(''));
             if (node.kind === 'for') {
                 // Jinja's `{% else %}` of a loop, shown when it walks nothing:
                 // the values read once for both and walked once, as Jinja
@@ -1058,19 +1060,21 @@ const vueSyntax = (nodes) =>
                 const { key, rest } = hoistKey(vueSyntax(node.children));
                 const each = node.loop ? `[${node.target}, loop] in _vy_loops((${values}))` : `${node.target} in ${values}`;
                 const held = node.empty ? `<template ${attribute('v-for', `_vy_values in [_vy_each((${node.iter}))]`)}>` : '';
-                const opening = `${held}<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}>`;
-                const loop = `${opening}${kept(node.lines, opening)}${rest}</template>`;
+                const opening = `${held}<template ${attribute('v-for', each)}${key === null ? '' : ` ${attribute(':key', key)}`}`;
+                const loop = `${opening}${kept(node.lines, opening)}>${rest}</template`;
 
-                if (!node.empty) return `${loop}${kept(node.endLines)}`;
-                return `${loop}<template v-if="not _vy_each(_vy_values)">${kept(node.emptyLines)}${vueSyntax(node.empty)}</template></template>${kept(node.endLines)}`;
+                if (!node.empty) return `${loop}${kept(node.endLines)}>`;
+                return `${loop}><template v-if="not _vy_each(_vy_values)"${kept(node.emptyLines)}>${vueSyntax(node.empty)}</template></template${kept(node.endLines)}>`;
             }
-            const branches = node.branches.map((branch, n) => {
-                const opening = `<template ${n === 0 ? attribute('v-if', branch.test) : branch.test === null ? 'v-else' : attribute('v-else-if', branch.test)}>`;
+            const last = node.branches.length - 1;
 
-                return `${opening}${kept(branch.lines, opening)}${vueSyntax(branch.children)}</template>`;
-            });
+            return node.branches
+                .map((branch, n) => {
+                    const opening = `<template ${n === 0 ? attribute('v-if', branch.test) : branch.test === null ? 'v-else' : attribute('v-else-if', branch.test)}`;
 
-            return `${branches.join('')}${kept(node.endLines)}`;
+                    return `${opening}${kept(branch.lines, opening)}>${vueSyntax(branch.children)}</template${n === last ? kept(node.endLines) : ''}>`;
+                })
+                .join('');
         })
         .join('');
 

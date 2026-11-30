@@ -1,6 +1,6 @@
 {
     "name": "vuython",
-    "version": "0.6.1",
+    "version": "0.7.0",
     "description": "Vue components in Python",
     "author": "Florent Gallaire <fgallaire@gmail.com>",
     "license": "MIT",
@@ -35,7 +35,7 @@
     "dependencies": {
         "brycomp": "^0.7.1",
         "brylters": "^0.5.0",
-        "bryntime": "^2.2.0",
+        "bryntime": "^2.3.0",
         "bryvend": "~3.14.32",
         "jinjascript": "^0.7.0"
     },
