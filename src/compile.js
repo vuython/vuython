@@ -8,8 +8,10 @@ import { dirname, resolve } from 'node:path';
 import { parse as parseSfc, babelParse, extractIdentifiers } from 'vue/compiler-sfc';
 import { compile as compileCommon, declaredExports, jsImportLine, moduleBinds, templateDots, JS_RESERVED } from 'brycomp';
 import { helpers } from 'brylters';
+import { readTemplate } from 'jinjascript';
 
-import { readTemplate } from './template.js';
+// What a template of Python refuses, said with Vue's way of doing it.
+const ADVICE = { set: 'with computed()', with: 'with computed()', recursive: '`<TreeItem>` in TreeItem.vue' };
 
 const HOST = {
     name: 'vuython',
@@ -1046,6 +1048,7 @@ const vueSyntax = (nodes) =>
             if (node.kind === 'text') return node.text;
             if (node.kind === 'print') return `{{ ${node.code} }}`;
             if (node.kind === 'raw') return rawMarkup(node.text);
+            if (node.kind === 'comment') return node.lines;
             if (node.kind === 'attribute') return attribute(`:${node.name}`, node.pieces.map((one) => ('code' in one ? `_vy_text((${one.code}))` : pyString(decoded(one.text)))).join(' + '));
             if (node.kind === 'for') {
                 // Jinja's `{% else %}` of a loop, shown when it walks nothing:
@@ -1094,7 +1097,7 @@ function withVueTemplate(text, source) {
 
     if (/\blang\s*=/.test(open[0])) throw new Error(`vuython — the template of a Python component is Python, as its script says: it takes no lang (${source}:${line})`);
 
-    const { nodes, attributes, end } = readTemplate(text.slice(start), { name: 'vuython', source, line, closing: true });
+    const { nodes, attributes, end } = readTemplate(text.slice(start), { name: 'vuython', source, line, closing: true, advice: ADVICE });
 
     for (const one of attributes) {
         if (STRUCTURE[one.name]) throw new Error(`vuython — a template of Python writes ${one.name} as Jinja does, ${STRUCTURE[one.name]} (${source})`);

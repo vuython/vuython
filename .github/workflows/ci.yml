@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   # Vuython is developed against its neighbours, ../brycomp, ../brylters,
-  # ../bryntime and ../bryvend: they are checked out beside it, each installed
-  # with its own links to the ones it needs.
+  # ../bryntime, ../bryvend and ../jinjascript: they are checked out beside it,
+  # each installed with its own links to the ones it needs.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -32,6 +32,7 @@ jobs:
           git clone --depth 1 https://github.com/svelthon/bryntime.git
           git clone --depth 1 https://github.com/svelthon/brycomp.git
           git clone --depth 1 https://github.com/svelthon/brylters.git
+          git clone --depth 1 https://github.com/vuython/jinjascript.git
 
       # vuejs.org's examples, which tests/vuejs/py writes in Python, at the
       # commit they were written against.
@@ -53,6 +54,7 @@ jobs:
           npm ci --prefix bryntime
           npm ci --prefix brycomp
           npm ci --prefix brylters
+          npm ci --prefix jinjascript
           npm ci --prefix vuython
 
       - name: Test

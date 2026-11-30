@@ -169,6 +169,10 @@ A prop is read in snake_case, `props.filter_key`, for Vue's `filterKey`.
 
 ## Template
 
+The template is Jinja's forms with Python in them, read by
+[JinjaScript](https://github.com/vuython/jinjascript), the Jinja templates for
+JavaScript frameworks, and written in Vue's.
+
 | You write | Vue receives |
 |---|---|
 | `{{ value }}` | Python's text: `True`, `1.0`, `[1, 2]`; nothing for `None` |

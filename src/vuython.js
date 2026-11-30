@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 import { vueOf, pythonModule } from './compile.js';
 
-// `import vue` is the package's own module, wherever the component stands.
-const OWN = { vue: fileURLToPath(new URL('./vue.py', import.meta.url)) };
+// `import vue` is the package's own module, wherever the component stands, and
+// `import jinjascript` JinjaScript's, which hands vue.py Jinja's loop.
+const OWN = { vue: fileURLToPath(new URL('./vue.py', import.meta.url)), jinjascript: fileURLToPath(import.meta.resolve('jinjascript/jinjascript.py')) };
 
 // The bridge's own modules, which no file holds.
 const BRIDGED = new Set(['_vue', '_vuython', '_brylters']);
